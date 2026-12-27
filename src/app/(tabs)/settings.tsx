@@ -10,6 +10,7 @@ import {
   InputField,
   ScreenContainer,
   SegmentedControl,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import type { LanguageCode, ThemePreference } from '@/domain/types';
 import { useApp } from '@/state/AppContext';
@@ -33,6 +34,7 @@ export default function PersonalSettingsScreen() {
   } = useApp();
 
   const [nameInput, setNameInput] = useState(preferences.displayName);
+  const { stackButtons } = useResponsiveLayout();
   const [emailInput, setEmailInput] = useState(identity?.email ?? '');
   const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [linking, setLinking] = useState(false);
@@ -67,7 +69,7 @@ export default function PersonalSettingsScreen() {
   ];
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer palette={palette} inTab>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
           <View style={styles.profileHeader}>
@@ -77,7 +79,7 @@ export default function PersonalSettingsScreen() {
               size={52}
               highlighted
             />
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: palette.text, fontSize: 18, fontWeight: '800' }}>
                 {preferences.displayName || t.common.guest}
               </Text>
@@ -144,7 +146,7 @@ export default function PersonalSettingsScreen() {
             />
           </View>
 
-          <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 8 }}>
+          <Text selectable style={{ color: palette.textMuted, fontSize: 12, marginTop: 8 }}>
             {t.personalSettings.userIdLabel}: {identity?.userId ?? '...'}
           </Text>
 
@@ -227,21 +229,26 @@ export default function PersonalSettingsScreen() {
             </Text>
           ) : null}
 
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: AppSpacing.md }}>
+          <View
+            style={{
+              flexDirection: stackButtons ? 'column' : 'row',
+              gap: 10,
+              marginTop: AppSpacing.md,
+            }}>
             <Button
               palette={palette}
               title={t.common.syncNow}
               icon="sync-outline"
               variant="outline"
               onPress={() => void syncNow()}
-              style={{ flex: 1 }}
+              style={stackButtons ? undefined : { flex: 1 }}
             />
             <Button
               palette={palette}
               title={t.personalSettings.backupShortcut}
               icon="cloud-download-outline"
               onPress={() => router.push('/backup')}
-              style={{ flex: 1 }}
+              style={stackButtons ? undefined : { flex: 1 }}
             />
           </View>
         </Card>
@@ -261,6 +268,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     marginBottom: AppSpacing.md,
+    flexShrink: 1,
   },
   subLabel: {
     fontSize: 13,
@@ -271,6 +279,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 8,
   },
   warningBox: {

@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing, cardShadow } from '@/theme/tokens';
 
 export function ToastOverlay() {
   const { toast, palette } = useApp();
+  const insets = useSafeAreaInsets();
   if (!toast) return null;
 
   const isError = toast.tone === 'error';
@@ -13,7 +15,12 @@ export function ToastOverlay() {
   const fg = isError ? '#FFFFFF' : palette.background;
 
   return (
-    <View pointerEvents="none" style={styles.wrapper}>
+    <View
+      pointerEvents="none"
+      style={[
+        styles.wrapper,
+        { top: Platform.OS === 'web' ? 16 : Math.max(insets.top + 8, 16) },
+      ]}>
       <View
         style={[
           styles.pill,
@@ -24,6 +31,7 @@ export function ToastOverlay() {
           name={isError ? 'alert-circle' : 'checkmark-circle'}
           size={18}
           color={isError ? '#FFFFFF' : palette.primaryBright}
+          style={{ flexShrink: 0 }}
         />
         <Text style={[styles.text, { color: fg }]}>{toast.message}</Text>
       </View>
@@ -34,9 +42,8 @@ export function ToastOverlay() {
 const styles = StyleSheet.create({
   wrapper: {
     position: 'absolute',
-    top: Platform.OS === 'web' ? 18 : 54,
-    left: AppSpacing.lg,
-    right: AppSpacing.lg,
+    left: AppSpacing.md,
+    right: AppSpacing.md,
     alignItems: 'center',
     zIndex: 9999,
   },
@@ -44,13 +51,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: AppRadius.full,
-    maxWidth: 420,
+    maxWidth: '100%',
   },
   text: {
     fontSize: 13,
     fontWeight: '700',
+    flexShrink: 1,
   },
 });

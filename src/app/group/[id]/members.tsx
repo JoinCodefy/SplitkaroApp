@@ -120,44 +120,40 @@ export default function MembersScreen() {
     <ScreenContainer palette={palette}>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
-          <View style={styles.addHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <InputField
-                palette={palette}
-                label={isFamilyGroup ? t.members.addFamily : t.members.addMember}
-                placeholder={
-                  isFamilyGroup ? t.members.familyNamePlaceholder : t.members.memberNamePlaceholder
-                }
-                value={newName}
-                onChangeText={setNewName}
-                onSubmitEditing={() => void handleAdd()}
-              />
-            </View>
-            {isFamilyGroup ? (
-              <View style={styles.stepperWrap}>
-                <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '700' }}>
-                  {t.createGroup.membersCountLabel}
-                </Text>
-                <View
-                  style={[
-                    styles.stepperBox,
-                    { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-                  ]}>
-                  <Pressable
-                    onPress={() => setNewCount((c) => Math.max(1, c - 1))}
-                    style={styles.stepperBtn}>
-                    <Ionicons name="remove" size={16} color={palette.text} />
-                  </Pressable>
-                  <Text style={[styles.stepperVal, { color: palette.text }]}>{newCount}</Text>
-                  <Pressable
-                    onPress={() => setNewCount((c) => Math.min(50, c + 1))}
-                    style={styles.stepperBtn}>
-                    <Ionicons name="add" size={16} color={palette.primary} />
-                  </Pressable>
-                </View>
+          <InputField
+            palette={palette}
+            label={isFamilyGroup ? t.members.addFamily : t.members.addMember}
+            placeholder={
+              isFamilyGroup ? t.members.familyNamePlaceholder : t.members.memberNamePlaceholder
+            }
+            value={newName}
+            onChangeText={setNewName}
+            onSubmitEditing={() => void handleAdd()}
+          />
+          {isFamilyGroup ? (
+            <View style={styles.stepperInlineRow}>
+              <Text style={{ color: palette.textSecondary, fontSize: 13, fontWeight: '600', flex: 1 }}>
+                {t.createGroup.membersCountLabel}
+              </Text>
+              <View
+                style={[
+                  styles.stepperBox,
+                  { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                ]}>
+                <Pressable
+                  onPress={() => setNewCount((c) => Math.max(1, c - 1))}
+                  style={styles.stepperBtn}>
+                  <Ionicons name="remove" size={16} color={palette.text} />
+                </Pressable>
+                <Text style={[styles.stepperVal, { color: palette.text }]}>{newCount}</Text>
+                <Pressable
+                  onPress={() => setNewCount((c) => Math.min(50, c + 1))}
+                  style={styles.stepperBtn}>
+                  <Ionicons name="add" size={16} color={palette.primary} />
+                </Pressable>
               </View>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
           <Button
             palette={palette}
             title={isFamilyGroup ? t.members.addFamily : t.members.addMember}
@@ -182,9 +178,9 @@ export default function MembersScreen() {
                     { borderBottomColor: palette.border },
                   ]}>
                   <Avatar name={m.displayName} palette={palette} size={40} highlighted={isSelf} />
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     {isEditing ? (
-                      <View style={styles.editRow}>
+                      <View style={styles.editStack}>
                         <TextInput
                           value={editDraft}
                           onChangeText={setEditDraft}
@@ -197,37 +193,43 @@ export default function MembersScreen() {
                             },
                           ]}
                         />
-                        {isFamilyGroup ? (
-                          <View
-                            style={[
-                              styles.stepperMini,
-                              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-                            ]}>
-                            <Pressable
-                              onPress={() => setEditCountDraft((c) => Math.max(1, c - 1))}
-                              hitSlop={6}>
-                              <Ionicons name="remove" size={14} color={palette.text} />
-                            </Pressable>
-                            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>
-                              {editCountDraft}
-                            </Text>
-                            <Pressable
-                              onPress={() => setEditCountDraft((c) => Math.min(50, c + 1))}
-                              hitSlop={6}>
-                              <Ionicons name="add" size={14} color={palette.primary} />
-                            </Pressable>
-                          </View>
-                        ) : null}
-                        <Pressable
-                          onPress={() => void handleSaveRename(m)}
-                          style={[styles.iconAction, { backgroundColor: palette.primarySoft }]}>
-                          <Ionicons name="checkmark" size={18} color={palette.primary} />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => setEditingId(null)}
-                          style={[styles.iconAction, { backgroundColor: palette.surfaceMuted }]}>
-                          <Ionicons name="close" size={18} color={palette.textMuted} />
-                        </Pressable>
+                        <View style={styles.editControlsRow}>
+                          {isFamilyGroup ? (
+                            <View
+                              style={[
+                                styles.stepperMini,
+                                {
+                                  backgroundColor: palette.surfaceMuted,
+                                  borderColor: palette.border,
+                                },
+                              ]}>
+                              <Pressable
+                                onPress={() => setEditCountDraft((c) => Math.max(1, c - 1))}
+                                hitSlop={6}>
+                                <Ionicons name="remove" size={14} color={palette.text} />
+                              </Pressable>
+                              <Text
+                                style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>
+                                {editCountDraft} {t.createGroup.membersCountLabel}
+                              </Text>
+                              <Pressable
+                                onPress={() => setEditCountDraft((c) => Math.min(50, c + 1))}
+                                hitSlop={6}>
+                                <Ionicons name="add" size={14} color={palette.primary} />
+                              </Pressable>
+                            </View>
+                          ) : null}
+                          <Pressable
+                            onPress={() => void handleSaveRename(m)}
+                            style={[styles.iconAction, { backgroundColor: palette.primarySoft }]}>
+                            <Ionicons name="checkmark" size={18} color={palette.primary} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setEditingId(null)}
+                            style={[styles.iconAction, { backgroundColor: palette.surfaceMuted }]}>
+                            <Ionicons name="close" size={18} color={palette.textMuted} />
+                          </Pressable>
+                        </View>
                       </View>
                     ) : (
                       <>
@@ -308,31 +310,29 @@ export default function MembersScreen() {
 }
 
 const styles = StyleSheet.create({
-  addHeaderRow: {
+  stepperInlineRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: AppSpacing.sm,
-  },
-  stepperWrap: {
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: AppSpacing.sm,
+    marginBottom: AppSpacing.md,
   },
   stepperBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: AppRadius.md,
-    height: 48,
+    height: 44,
     paddingHorizontal: 4,
   },
   stepperBtn: {
-    width: 28,
+    width: 30,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepperVal: {
-    minWidth: 22,
+    minWidth: 24,
     textAlign: 'center',
     fontWeight: '800',
     fontSize: 15,
@@ -341,11 +341,11 @@ const styles = StyleSheet.create({
   stepperMini: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     borderWidth: 1,
     borderRadius: AppRadius.sm,
-    paddingHorizontal: 8,
-    height: 38,
+    paddingHorizontal: 10,
+    height: 36,
   },
   memberRow: {
     flexDirection: 'row',
@@ -364,23 +364,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flexShrink: 0,
   },
-  editRow: {
+  editStack: {
+    gap: 8,
+    width: '100%',
+  },
+  editControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   editInput: {
-    flex: 1,
-    height: 38,
+    width: '100%',
+    height: 42,
     borderWidth: 1,
     borderRadius: AppRadius.sm,
     paddingHorizontal: 10,
-    fontSize: 14,
+    fontSize: 16,
   },
   iconAction: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: AppRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',

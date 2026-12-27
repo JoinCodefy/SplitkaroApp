@@ -167,7 +167,7 @@ export default function GroupSettingsScreen() {
           </View>
 
           <View style={styles.permissionRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
                 {t.createGroup.allowMemberEditAll}
               </Text>

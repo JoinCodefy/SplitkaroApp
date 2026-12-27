@@ -14,8 +14,9 @@ import {
   type TextInputProps,
   View,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AppRadius,
   AppSpacing,
@@ -24,6 +25,19 @@ import {
   type AppPalette,
 } from '@/theme/tokens';
 import { triggerHaptic } from '@/utils/haptics';
+
+export function useResponsiveLayout() {
+  const { width } = useWindowDimensions();
+  return {
+    width,
+    isTiny: width < 360,
+    isCompact: width < 480,
+    isTablet: width >= 768,
+    stackButtons: width < 400,
+    horizontalPadding: width < 390 ? 12 : AppSpacing.lg,
+    cardPadding: width < 390 ? 14 : AppSpacing.lg,
+  };
+}
 
 export function ScalePressable({
   onPress,
@@ -78,6 +92,7 @@ export function ScreenContainer({
   palette,
   children,
   scroll = true,
+  inTab = false,
   footer,
   floatingAction,
   contentStyle,
@@ -85,16 +100,27 @@ export function ScreenContainer({
   palette: AppPalette;
   children: React.ReactNode;
   scroll?: boolean;
+  inTab?: boolean;
   footer?: React.ReactNode;
   floatingAction?: React.ReactNode;
   contentStyle?: ViewStyle;
 }) {
+  const { horizontalPadding } = useResponsiveLayout();
+  const insets = useSafeAreaInsets();
+  const bottomInset = inTab ? 0 : insets.bottom;
+  const fabBottom = Math.max(AppSpacing.md, bottomInset + 12);
+
   const inner = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.scrollContent,
-        floatingAction ? { paddingBottom: 96 } : null,
+        {
+          paddingHorizontal: horizontalPadding,
+          paddingBottom: floatingAction
+            ? 88 + fabBottom
+            : Math.max(AppSpacing.xxl, bottomInset + AppSpacing.lg),
+        },
         contentStyle,
       ]}
       showsVerticalScrollIndicator={false}>
@@ -106,14 +132,19 @@ export function ScreenContainer({
 
   return (
     <SafeAreaView
-      edges={['bottom', 'left', 'right']}
+      edges={inTab ? ['left', 'right'] : ['bottom', 'left', 'right']}
       style={[styles.screenRoot, { backgroundColor: palette.background }]}>
       <KeyboardAvoidingView
         style={styles.flexOne}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {inner}
         {floatingAction ? (
-          <View pointerEvents="box-none" style={styles.fabContainer}>
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.fabContainer,
+              { paddingHorizontal: horizontalPadding, bottom: fabBottom },
+            ]}>
             <View style={styles.maxWidthWrapFab}>{floatingAction}</View>
           </View>
         ) : null}
@@ -122,6 +153,7 @@ export function ScreenContainer({
             style={[
               styles.footerBar,
               {
+                paddingHorizontal: horizontalPadding,
                 backgroundColor: palette.surface,
                 borderTopColor: palette.border,
               },
@@ -143,13 +175,14 @@ export function GradientHeroCard({
   children: React.ReactNode;
   style?: ViewStyle;
 }) {
+  const { isCompact } = useResponsiveLayout();
   return (
     <View style={[styles.heroOuter, cardShadow(palette) as ViewStyle, style]}>
       <LinearGradient
         colors={[palette.gradientStart, palette.gradientMid, palette.gradientEnd]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.heroGradient}>
+        style={[styles.heroGradient, { padding: isCompact ? AppSpacing.lg : AppSpacing.xl }]}>
         <View style={[styles.orbOne]} pointerEvents="none" />
         <View style={[styles.orbTwo]} pointerEvents="none" />
         {children}
@@ -171,9 +204,11 @@ export function Card({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const { cardPadding } = useResponsiveLayout();
   const baseStyle: ViewStyle[] = [
     styles.card,
     {
+      padding: cardPadding,
       backgroundColor: palette.surface,
       borderColor: palette.border,
     },
@@ -266,7 +301,11 @@ export function Button({
           {icon ? (
             <Ionicons name={icon} size={18} color={textMap[variant]} style={styles.btnIcon} />
           ) : null}
-          <Text style={[styles.buttonText, { color: textMap[variant] }]} numberOfLines={1}>
+          <Text
+            style={[styles.buttonText, { color: textMap[variant] }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}>
             {title}
           </Text>
         </>
@@ -314,10 +353,14 @@ export function SegmentedControl<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }) {
+  const { isCompact } = useResponsiveLayout();
+  const useTwoColGrid = isCompact && options.length >= 4;
+
   return (
     <View
       style={[
         styles.segmentTrack,
+        useTwoColGrid ? styles.segmentTrackWrap : null,
         { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
       ]}>
       {options.map((opt) => {
@@ -331,6 +374,7 @@ export function SegmentedControl<T extends string>({
             }}
             style={[
               styles.segmentItem,
+              useTwoColGrid ? styles.segmentItemGrid : null,
               active
                 ? [
                     styles.segmentItemActive,
@@ -341,10 +385,13 @@ export function SegmentedControl<T extends string>({
             ]}>
             <Text
               style={{
-                fontSize: 13,
+                fontSize: isCompact ? 12 : 13,
                 fontWeight: active ? '700' : '600',
                 color: active ? palette.primary : palette.textSecondary,
+                textAlign: 'center',
               }}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               numberOfLines={1}>
               {opt.label}
             </Text>
@@ -569,6 +616,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 860,
     alignSelf: 'center',
+    minWidth: 0,
   },
   fabContainer: {
     position: 'absolute',
@@ -604,6 +652,7 @@ const styles = StyleSheet.create({
   heroOuter: {
     borderRadius: AppRadius.xl,
     overflow: 'hidden',
+    width: '100%',
   },
   heroGradient: {
     padding: AppSpacing.xl,
@@ -632,22 +681,28 @@ const styles = StyleSheet.create({
     borderRadius: AppRadius.lg,
     borderWidth: 1,
     padding: AppSpacing.lg,
+    width: '100%',
+    minWidth: 0,
   },
   button: {
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: AppRadius.md,
-    paddingHorizontal: AppSpacing.lg,
+    paddingHorizontal: AppSpacing.md,
     paddingVertical: AppSpacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minWidth: 0,
   },
   btnIcon: {
-    marginRight: AppSpacing.sm,
+    marginRight: AppSpacing.xs,
+    flexShrink: 0,
   },
   buttonText: {
     fontSize: 15,
     fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   segmentTrack: {
     flexDirection: 'row',
@@ -655,20 +710,33 @@ const styles = StyleSheet.create({
     borderRadius: AppRadius.md,
     borderWidth: 1,
     gap: 4,
+    width: '100%',
+  },
+  segmentTrackWrap: {
+    flexWrap: 'wrap',
   },
   segmentItem: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderRadius: AppRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  segmentItemGrid: {
+    flex: 0,
+    flexBasis: '48.5%',
+    flexGrow: 1,
+    minHeight: 38,
   },
   segmentItemActive: {
     borderRadius: AppRadius.sm,
   },
   inputGroup: {
     marginBottom: AppSpacing.md,
+    width: '100%',
+    minWidth: 0,
   },
   inputLabel: {
     fontSize: 13,
@@ -682,10 +750,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: AppSpacing.md,
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
+    minWidth: 0,
   },
   inputControl: {
     flex: 1,
-    fontSize: 15,
+    minWidth: 0,
+    fontSize: 16,
     paddingVertical: 11,
   },
   errorText: {
@@ -720,6 +791,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: AppSpacing.sm,
     marginTop: AppSpacing.md,
   },
@@ -727,6 +800,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '800',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   sectionAction: {
     fontSize: 13,

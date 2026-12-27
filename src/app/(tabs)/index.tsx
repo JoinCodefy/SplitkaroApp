@@ -15,6 +15,7 @@ import {
   ScalePressable,
   ScreenContainer,
   SectionHeader,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import { GROUP_TYPE_META } from '@/domain/categories';
 import { formatMoney } from '@/domain/money';
@@ -34,7 +35,9 @@ export default function HomeDashboardScreen() {
     setLanguage,
     showToast,
   } = useApp();
+  const { width, isTiny } = useResponsiveLayout();
   const [searchQuery, setSearchQuery] = useState('');
+  const showTwoColQuickGrid = width < 520;
 
   const { netByCurrency, owedToMePrimary, iOwePrimary, primaryCurrency } = useMemo(() => {
     const totals = new Map<CurrencyCode, number>();
@@ -123,6 +126,7 @@ export default function HomeDashboardScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenContainer
         palette={palette}
+        inTab
         floatingAction={
           groups.length > 0 ? (
             <FloatingActionPill
@@ -138,12 +142,18 @@ export default function HomeDashboardScreen() {
             <Avatar
               name={preferences.displayName || 'SplitKaro'}
               palette={palette}
-              size={42}
+              size={isTiny ? 38 : 42}
               highlighted
             />
-            <View>
-              <Text style={[styles.brandTitle, { color: palette.text }]}>{displayGreeting}</Text>
-              <Text style={[styles.brandSubtitle, { color: palette.textSecondary }]}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                style={[styles.brandTitle, { color: palette.text, fontSize: isTiny ? 19 : 22 }]}
+                numberOfLines={1}>
+                {displayGreeting}
+              </Text>
+              <Text
+                style={[styles.brandSubtitle, { color: palette.textSecondary }]}
+                numberOfLines={1}>
                 {t.tagline}
               </Text>
             </View>
@@ -229,12 +239,26 @@ export default function HomeDashboardScreen() {
           </View>
 
           {netByCurrency.length === 0 ? (
-            <Text style={styles.heroAmount}>{formatMoney(0, 'INR')}</Text>
+            <Text
+              style={[styles.heroAmount, isTiny ? { fontSize: 28 } : null]}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              numberOfLines={1}>
+              {formatMoney(0, 'INR')}
+            </Text>
           ) : (
             <View style={{ gap: 6 }}>
               {netByCurrency.map(([currency, amount]) => (
                 <View key={currency} style={styles.heroCurrencyRow}>
-                  <Text style={styles.heroAmount}>
+                  <Text
+                    style={[
+                      styles.heroAmount,
+                      isTiny ? { fontSize: 28 } : null,
+                      { flexShrink: 1 },
+                    ]}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    numberOfLines={1}>
                     {amount > 0 ? '+' : amount < 0 ? '-' : ''}
                     {formatMoney(Math.abs(amount), currency)}
                   </Text>
@@ -255,14 +279,26 @@ export default function HomeDashboardScreen() {
           {groups.length > 0 ? (
             <View style={styles.heroSplitGrid}>
               <View style={styles.heroStatTile}>
-                <Text style={styles.heroStatLabel}>{t.home.youAreOwed}</Text>
-                <Text style={styles.heroStatValue}>
+                <Text style={styles.heroStatLabel} numberOfLines={1}>
+                  {t.home.youAreOwed}
+                </Text>
+                <Text
+                  style={styles.heroStatValue}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  numberOfLines={1}>
                   +{formatMoney(owedToMePrimary, primaryCurrency)}
                 </Text>
               </View>
               <View style={styles.heroStatTile}>
-                <Text style={styles.heroStatLabel}>{t.home.youOwe}</Text>
-                <Text style={styles.heroStatValue}>
+                <Text style={styles.heroStatLabel} numberOfLines={1}>
+                  {t.home.youOwe}
+                </Text>
+                <Text
+                  style={styles.heroStatValue}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  numberOfLines={1}>
                   -{formatMoney(iOwePrimary, primaryCurrency)}
                 </Text>
               </View>
@@ -290,12 +326,17 @@ export default function HomeDashboardScreen() {
               onPress={act.onPress}
               style={[
                 styles.quickTile,
+                showTwoColQuickGrid ? styles.quickTileTwoCol : styles.quickTileFourCol,
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}>
               <View style={[styles.quickIconCircle, { backgroundColor: act.bg }]}>
                 <Ionicons name={act.icon} size={20} color={act.color} />
               </View>
-              <Text style={[styles.quickTileLabel, { color: palette.text }]} numberOfLines={1}>
+              <Text
+                style={[styles.quickTileLabel, { color: palette.text }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}>
                 {act.label}
               </Text>
             </ScalePressable>
@@ -379,7 +420,7 @@ export default function HomeDashboardScreen() {
                         color={typeMeta.color}
                       />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <View style={styles.groupTitleLine}>
                         <Text style={[styles.groupName, { color: palette.text }]} numberOfLines={1}>
                           {item.group.name}
@@ -444,8 +485,9 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: AppSpacing.md,
+    gap: AppSpacing.sm,
     flex: 1,
+    minWidth: 0,
   },
   brandTitle: {
     fontSize: 22,
@@ -460,6 +502,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   langChip: {
     borderWidth: 1,
@@ -470,6 +513,7 @@ const styles = StyleSheet.create({
   bannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: AppSpacing.sm,
   },
   heroHeaderRow: {
@@ -508,6 +552,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 8,
   },
   heroAmount: {
@@ -565,17 +610,25 @@ const styles = StyleSheet.create({
   },
   quickGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: AppSpacing.sm,
     marginBottom: AppSpacing.md,
   },
   quickTile: {
-    flex: 1,
     borderWidth: 1,
     borderRadius: AppRadius.lg,
     paddingVertical: 12,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     alignItems: 'center',
     gap: 6,
+  },
+  quickTileTwoCol: {
+    flexBasis: '48%',
+    flexGrow: 1,
+  },
+  quickTileFourCol: {
+    flexBasis: '23%',
+    flexGrow: 1,
   },
   quickIconCircle: {
     width: 40,
@@ -601,7 +654,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    minWidth: 0,
+    fontSize: 16,
   },
   groupTopRow: {
     flexDirection: 'row',
@@ -630,6 +684,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: AppSpacing.md,
     paddingTop: AppSpacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,

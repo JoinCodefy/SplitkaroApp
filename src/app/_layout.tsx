@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastOverlay } from '@/components/ToastOverlay';
 import { AppProvider, useApp } from '@/state/AppContext';
@@ -98,6 +98,38 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport) {
+      viewport.setAttribute(
+        'content',
+        'width=device-width, initial-scale=1, viewport-fit=cover',
+      );
+    }
+    if (!document.getElementById('splitkaro-mobile-web')) {
+      const style = document.createElement('style');
+      style.id = 'splitkaro-mobile-web';
+      style.textContent = `
+        html, body, #root {
+          height: 100%;
+          height: 100dvh;
+          max-width: 100%;
+          overflow-x: hidden;
+          overscroll-behavior-y: contain;
+          -webkit-text-size-adjust: 100%;
+        }
+        * {
+          box-sizing: border-box;
+        }
+        input, textarea, select {
+          font-size: 16px;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AppProvider>

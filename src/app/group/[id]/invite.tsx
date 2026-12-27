@@ -2,9 +2,16 @@ import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import React, { useCallback, useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Badge, Button, Card, GradientHeroCard, ScreenContainer } from '@/components/ui/Primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  GradientHeroCard,
+  ScreenContainer,
+  useResponsiveLayout,
+} from '@/components/ui/Primitives';
 import type { GroupInviteRecord, GroupRecord } from '@/domain/types';
 import { buildWebInviteUrl, buildWhatsAppInviteUrl } from '@/services/sharing/inviteLinks';
 import { useApp } from '@/state/AppContext';
@@ -13,6 +20,8 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 export default function InviteAndQrScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { repo, palette, t, rotateInvite, revokeInvites, showToast } = useApp();
+  const { width, stackButtons } = useResponsiveLayout();
+  const qrSize = Math.min(200, Math.max(148, width - 136));
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [invites, setInvites] = useState<GroupInviteRecord[]>([]);
@@ -95,14 +104,19 @@ export default function InviteAndQrScreen() {
             {shareUrl ? (
               <>
                 <View style={styles.qrFrame}>
-                  <QRCode value={shareUrl} size={196} backgroundColor="#FFFFFF" color="#0C1814" />
+                  <QRCode value={shareUrl} size={qrSize} backgroundColor="#FFFFFF" color="#0C1814" />
                 </View>
                 <Badge
                   label={`Code ••${activeInvite?.codeHint ?? ''}`}
                   color="#FFFFFF"
                   backgroundColor="rgba(0,0,0,0.22)"
                 />
-                <Text selectable style={styles.urlPreview}>
+                <Text
+                  selectable
+                  style={[
+                    styles.urlPreview,
+                    Platform.OS === 'web' ? ({ wordBreak: 'break-all' } as object) : null,
+                  ]}>
                   {shareUrl}
                 </Text>
               </>
@@ -124,14 +138,14 @@ export default function InviteAndQrScreen() {
               icon="logo-whatsapp"
               onPress={() => void handleWhatsApp()}
             />
-            <View style={{ flexDirection: 'row', gap: AppSpacing.sm }}>
+            <View style={{ flexDirection: stackButtons ? 'column' : 'row', gap: AppSpacing.sm }}>
               <Button
                 palette={palette}
                 title={copied ? t.common.copied : t.invite.copyLink}
                 icon="copy-outline"
                 variant="secondary"
                 onPress={() => void handleCopy()}
-                style={{ flex: 1 }}
+                style={stackButtons ? undefined : { flex: 1 }}
               />
               <Button
                 palette={palette}
@@ -139,7 +153,7 @@ export default function InviteAndQrScreen() {
                 icon="share-social-outline"
                 variant="outline"
                 onPress={() => void handleNativeShare()}
-                style={{ flex: 1 }}
+                style={stackButtons ? undefined : { flex: 1 }}
               />
             </View>
           </Card>
@@ -199,6 +213,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 10,
     textAlign: 'center',
+    width: '100%',
   },
   noticeBox: {
     padding: AppSpacing.md,

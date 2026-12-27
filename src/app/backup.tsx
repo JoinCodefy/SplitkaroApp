@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: AppRadius.md,
     padding: AppSpacing.md,
-    fontSize: 12,
+    fontSize: 14,
     textAlignVertical: 'top',
   },
   box: {
@@ -288,6 +288,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: AppSpacing.sm,
   },
   statRow: {

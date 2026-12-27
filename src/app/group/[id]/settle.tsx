@@ -10,6 +10,7 @@ import {
   InputField,
   ScalePressable,
   ScreenContainer,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import { formatMoney, minorToInputString, parseMoneyToMinor } from '@/domain/money';
 import { calculateGroupBalances, type SuggestedSettlement } from '@/domain/settlement';
@@ -21,6 +22,7 @@ import { generateUuid } from '@/utils/crypto';
 export default function SettlementScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { repo, palette, t, identity, saveSettlement, deleteSettlement, showToast } = useApp();
+  const { stackButtons } = useResponsiveLayout();
 
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [fromMemberId, setFromMemberId] = useState('');
@@ -217,13 +219,17 @@ export default function SettlementScreen() {
                     </View>
                   </View>
 
-                  <View style={styles.transferActions}>
+                  <View
+                    style={[
+                      styles.transferActions,
+                      stackButtons ? { flexDirection: 'column' } : null,
+                    ]}>
                     <Button
                       palette={palette}
                       title="Edit Amount"
                       variant="outline"
                       onPress={() => handlePrefill(s)}
-                      style={{ flex: 1, minHeight: 40 }}
+                      style={stackButtons ? { minHeight: 42 } : { flex: 1, minHeight: 40 }}
                     />
                     <Button
                       palette={palette}
@@ -231,7 +237,7 @@ export default function SettlementScreen() {
                       icon="checkmark-circle-outline"
                       loading={saving}
                       onPress={() => void handleQuickPaySuggestion(s)}
-                      style={{ flex: 1, minHeight: 40 }}
+                      style={stackButtons ? { minHeight: 42 } : { flex: 1, minHeight: 40 }}
                     />
                   </View>
                 </View>
@@ -354,7 +360,7 @@ export default function SettlementScreen() {
                   key={st.id}
                   style={[styles.historyRow, { borderBottomColor: palette.border }]}>
                   <Avatar name={memberName(st.fromMemberId)} palette={palette} size={34} />
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
                       {memberName(st.fromMemberId)} → {memberName(st.toMemberId)}
                     </Text>
@@ -416,12 +422,14 @@ const styles = StyleSheet.create({
   },
   transferParty: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   transferArrowWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
+    flexShrink: 0,
   },
   transferActions: {
     flexDirection: 'row',

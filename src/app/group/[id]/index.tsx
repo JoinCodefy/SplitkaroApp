@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import {
   Avatar,
@@ -14,6 +14,7 @@ import {
   ScalePressable,
   ScreenContainer,
   SegmentedControl,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import { EXPENSE_CATEGORY_META } from '@/domain/categories';
 import { formatMoney } from '@/domain/money';
@@ -39,6 +40,7 @@ export default function GroupDetailsScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { repo, palette, t, identity } = useApp();
+  const { isTiny } = useResponsiveLayout();
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
@@ -138,9 +140,13 @@ export default function GroupDetailsScreen() {
       }>
       <GradientHeroCard palette={palette} style={{ marginBottom: AppSpacing.md }}>
         <View style={styles.heroTopRow}>
-          <View>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroLabel}>{t.groupDetail.totalSpend}</Text>
-            <Text style={styles.heroAmount}>
+            <Text
+              style={[styles.heroAmount, isTiny ? { fontSize: 27 } : null]}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              numberOfLines={1}>
               {formatMoney(report.totalGroupExpensesMinor, group.currency, {
                 omitZeroDecimals: true,
               })}
@@ -154,9 +160,9 @@ export default function GroupDetailsScreen() {
         </View>
 
         <View style={styles.heroNetBar}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroNetLabel}>{t.home.netBalance}</Text>
-            <Text style={styles.heroNetText}>
+            <Text style={styles.heroNetText} numberOfLines={2}>
               {myBalance > 0
                 ? `${t.home.youAreOwed} ${formatMoney(myBalance, group.currency)}`
                 : myBalance < 0
@@ -173,10 +179,7 @@ export default function GroupDetailsScreen() {
         </View>
       </GradientHeroCard>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.quickScrollRow}>
+      <View style={styles.quickActionsWrap}>
         {quickActions.map((act) => (
           <ScalePressable
             key={act.route}
@@ -185,11 +188,13 @@ export default function GroupDetailsScreen() {
               styles.quickActionPill,
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}>
-            <Ionicons name={act.icon} size={16} color={palette.primary} />
-            <Text style={[styles.quickActionText, { color: palette.text }]}>{act.label}</Text>
+            <Ionicons name={act.icon} size={15} color={palette.primary} />
+            <Text style={[styles.quickActionText, { color: palette.text }]} numberOfLines={1}>
+              {act.label}
+            </Text>
           </ScalePressable>
         ))}
-      </ScrollView>
+      </View>
 
       <View style={{ marginBottom: AppSpacing.md }}>
         <SegmentedControl
@@ -228,7 +233,7 @@ export default function GroupDetailsScreen() {
                     size={42}
                     highlighted={b.memberId === myMember?.id}
                   />
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
                       {b.displayName}
                       {isFamilyGroup && memberObj
@@ -256,7 +261,7 @@ export default function GroupDetailsScreen() {
                       />
                     </View>
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
                     <Text
                       style={{
                         color,
@@ -355,15 +360,17 @@ export default function GroupDetailsScreen() {
                           color={catMeta.color}
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text
+                          style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}
+                          numberOfLines={2}>
                           {e.description}
                         </Text>
                         <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
                           {paidLabel} · {t.splitMethods[e.splitMethod]}
                         </Text>
                       </View>
-                      <View style={{ alignItems: 'flex-end' }}>
+                      <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
                         <Text
                           style={{
                             color: palette.text,
@@ -411,6 +418,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   heroLabel: {
     color: 'rgba(255,255,255,0.85)',
@@ -434,6 +443,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 10,
   },
   heroNetLabel: {
@@ -455,23 +465,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: AppRadius.full,
+    flexShrink: 0,
   },
   heroSettleText: {
     color: '#065F46',
     fontSize: 12,
     fontWeight: '800',
   },
-  quickScrollRow: {
+  quickActionsWrap: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    paddingBottom: AppSpacing.md,
+    marginBottom: AppSpacing.md,
   },
   quickActionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: AppRadius.full,
     borderWidth: 1,
   },

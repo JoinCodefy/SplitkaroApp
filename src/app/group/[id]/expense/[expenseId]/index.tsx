@@ -3,7 +3,15 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { ActivityItemRow } from '@/components/ActivityItemRow';
-import { Avatar, Badge, Button, Card, EmptyState, ScreenContainer } from '@/components/ui/Primitives';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ScreenContainer,
+  useResponsiveLayout,
+} from '@/components/ui/Primitives';
 import { EXPENSE_CATEGORY_META } from '@/domain/categories';
 import { formatMoney } from '@/domain/money';
 import type { ActivityLogRecord, ExpenseBundle, GroupMemberRecord } from '@/domain/types';
@@ -14,6 +22,7 @@ export default function ExpenseDetailsScreen() {
   const { id, expenseId } = useLocalSearchParams<{ id: string; expenseId: string }>();
   const router = useRouter();
   const { repo, palette, t, deleteExpense } = useApp();
+  const { stackButtons, isTiny } = useResponsiveLayout();
 
   const [bundle, setBundle] = useState<ExpenseBundle | null>(null);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -92,7 +101,7 @@ export default function ExpenseDetailsScreen() {
                 color={catMeta.color}
               />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[styles.title, { color: palette.text }]}>{expense.description}</Text>
               <Text style={{ color: palette.textMuted, fontSize: 13 }}>
                 {t.categories[expense.category]} · {expense.expenseDate}
@@ -100,7 +109,15 @@ export default function ExpenseDetailsScreen() {
             </View>
           </View>
 
-          <Text style={[styles.bigAmount, { color: palette.primary }]}>
+          <Text
+            style={[
+              styles.bigAmount,
+              isTiny ? { fontSize: 27 } : null,
+              { color: palette.primary },
+            ]}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            numberOfLines={1}>
             {formatMoney(expense.amountMinor, expense.currency)}
           </Text>
 
@@ -126,10 +143,10 @@ export default function ExpenseDetailsScreen() {
             {payers.map((p) => (
               <View key={p.id} style={styles.personRow}>
                 <Avatar name={memberName(p.memberId)} palette={palette} size={32} />
-                <Text style={{ flex: 1, color: palette.text, fontWeight: '600' }}>
+                <Text style={{ flex: 1, minWidth: 0, color: palette.text, fontWeight: '600' }}>
                   {memberName(p.memberId)}
                 </Text>
-                <Text style={{ color: palette.positive, fontWeight: '700' }}>
+                <Text style={{ color: palette.positive, fontWeight: '700', flexShrink: 0 }}>
                   {formatMoney(p.amountMinor, expense.currency)}
                 </Text>
               </View>
@@ -147,11 +164,11 @@ export default function ExpenseDetailsScreen() {
                 key={s.id}
                 style={[styles.personRow, { opacity: s.included ? 1 : 0.45 }]}>
                 <Avatar name={memberName(s.memberId)} palette={palette} size={32} />
-                <Text style={{ flex: 1, color: palette.text, fontWeight: '600' }}>
+                <Text style={{ flex: 1, minWidth: 0, color: palette.text, fontWeight: '600' }}>
                   {memberName(s.memberId)}
                   {!s.included ? ` (${t.expenseForm.excluded})` : ''}
                 </Text>
-                <Text style={{ color: palette.text, fontWeight: '700' }}>
+                <Text style={{ color: palette.text, fontWeight: '700', flexShrink: 0 }}>
                   {formatMoney(s.owedMinor, expense.currency)}
                 </Text>
               </View>
@@ -177,14 +194,14 @@ export default function ExpenseDetailsScreen() {
           </Card>
         ) : null}
 
-        <View style={{ flexDirection: 'row', gap: AppSpacing.sm }}>
+        <View style={{ flexDirection: stackButtons ? 'column' : 'row', gap: AppSpacing.sm }}>
           <Button
             palette={palette}
             title={t.expenseDetail.editExpense}
             icon="create-outline"
             variant="secondary"
             onPress={() => router.push(`/group/${id}/expense/${expense.id}/edit`)}
-            style={{ flex: 1 }}
+            style={stackButtons ? undefined : { flex: 1 }}
           />
           <Button
             palette={palette}
@@ -193,7 +210,7 @@ export default function ExpenseDetailsScreen() {
             variant="danger"
             loading={deleting}
             onPress={handleDelete}
-            style={{ flex: 1 }}
+            style={stackButtons ? undefined : { flex: 1 }}
           />
         </View>
 

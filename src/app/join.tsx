@@ -3,7 +3,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button, Card, InputField, ScreenContainer } from '@/components/ui/Primitives';
+import { Button, Card, InputField, ScreenContainer, useResponsiveLayout } from '@/components/ui/Primitives';
 import { parseInviteTokenFromInput } from '@/services/sharing/inviteLinks';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
@@ -12,6 +12,7 @@ export default function JoinGroupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ token?: string; code?: string }>();
   const { palette, t, preferences, syncState, joinGroupByToken } = useApp();
+  const { width, stackButtons } = useResponsiveLayout();
 
   const initialToken =
     typeof params.token === 'string'
@@ -122,14 +123,14 @@ export default function JoinGroupScreen() {
             autoCorrect={false}
           />
 
-          <View style={styles.btnGroup}>
+          <View style={[styles.btnGroup, stackButtons ? { flexDirection: 'column' } : null]}>
             <Button
               palette={palette}
               title={scanning ? t.joinGroup.stopScan : t.joinGroup.scanQr}
               icon={scanning ? 'close-circle-outline' : 'qr-code-outline'}
               variant="secondary"
               onPress={() => void handleToggleScan()}
-              style={{ flex: 1 }}
+              style={stackButtons ? undefined : { flex: 1 }}
             />
             <Button
               palette={palette}
@@ -137,7 +138,7 @@ export default function JoinGroupScreen() {
               icon="enter-outline"
               loading={joining}
               onPress={() => void handleJoin()}
-              style={{ flex: 1 }}
+              style={stackButtons ? undefined : { flex: 1 }}
             />
           </View>
         </Card>
@@ -145,7 +146,10 @@ export default function JoinGroupScreen() {
         {scanning ? (
           <Card palette={palette} style={{ padding: 0, overflow: 'hidden' }}>
             <CameraView
-              style={styles.scanner}
+              style={[
+                styles.scanner,
+                { height: Math.min(300, Math.max(220, Math.round(width * 0.72))) },
+              ]}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={(result) => {

@@ -8,6 +8,7 @@ import {
   InputField,
   ScalePressable,
   ScreenContainer,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import { GROUP_TYPE_META, PRIMARY_GROUP_TYPES } from '@/domain/categories';
 import { CURRENCY_LIST } from '@/domain/money';
@@ -33,8 +34,10 @@ function StepperControl({
   palette: ReturnType<typeof useApp>['palette'];
 }) {
   return (
-    <View style={styles.stepperGroup}>
-      <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '700' }}>{label}</Text>
+    <View style={styles.stepperInlineRow}>
+      <Text style={{ color: palette.textSecondary, fontSize: 13, fontWeight: '600', flex: 1 }}>
+        {label}
+      </Text>
       <View
         style={[
           styles.stepperBox,
@@ -61,6 +64,7 @@ function StepperControl({
 export default function CreateGroupScreen() {
   const router = useRouter();
   const { palette, t, preferences, createGroup, syncState, showToast } = useApp();
+  const { width, isTiny } = useResponsiveLayout();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<'friends' | 'family'>('friends');
@@ -160,7 +164,7 @@ export default function CreateGroupScreen() {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             {t.createGroup.groupType}
           </Text>
-          <View style={styles.modeCardsRow}>
+          <View style={[styles.modeCardsRow, width < 340 ? { flexDirection: 'column' } : null]}>
             {PRIMARY_GROUP_TYPES.map((gt) => {
               const meta = GROUP_TYPE_META[gt];
               const active = type === gt;
@@ -222,32 +226,28 @@ export default function CreateGroupScreen() {
               placeholder={t.createGroup.groupNamePlaceholder}
               value={name}
               onChangeText={setName}
-              autoFocus
             />
 
-            <View style={styles.ownerRow}>
-              <View style={{ flex: 1 }}>
-                <InputField
+            <InputField
+              palette={palette}
+              label={isFamily ? t.createGroup.yourFamilyLabel : t.createGroup.yourNameLabel}
+              placeholder={
+                isFamily ? t.createGroup.yourFamilyPlaceholder : t.joinGroup.displayNameLabel
+              }
+              value={ownerGroupName}
+              onChangeText={setOwnerGroupName}
+            />
+
+            {isFamily ? (
+              <View style={{ marginBottom: AppSpacing.md }}>
+                <StepperControl
+                  value={ownerMemberCount}
+                  onChange={setOwnerMemberCount}
+                  label={t.createGroup.membersCountLabel}
                   palette={palette}
-                  label={isFamily ? t.createGroup.yourFamilyLabel : t.createGroup.yourNameLabel}
-                  placeholder={
-                    isFamily ? t.createGroup.yourFamilyPlaceholder : t.joinGroup.displayNameLabel
-                  }
-                  value={ownerGroupName}
-                  onChangeText={setOwnerGroupName}
                 />
               </View>
-              {isFamily ? (
-                <View style={{ paddingTop: 2 }}>
-                  <StepperControl
-                    value={ownerMemberCount}
-                    onChange={setOwnerMemberCount}
-                    label={t.createGroup.membersCountLabel}
-                    palette={palette}
-                  />
-                </View>
-              ) : null}
-            </View>
+            ) : null}
           </View>
 
           <Text style={[styles.label, { color: palette.textSecondary }]}>
@@ -285,39 +285,63 @@ export default function CreateGroupScreen() {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             {isFamily ? t.createGroup.addFamiliesOptional : t.createGroup.addFriendsOptional}
           </Text>
-          <View style={styles.addRow}>
-            <TextInput
-              value={participantDraft}
-              onChangeText={setParticipantDraft}
-              placeholder={
-                isFamily ? t.createGroup.familyPlaceholder : t.createGroup.friendPlaceholder
-              }
-              placeholderTextColor={palette.textMuted}
-              onSubmitEditing={handleAddParticipant}
-              style={[
-                styles.friendInput,
-                {
-                  color: palette.text,
-                  backgroundColor: palette.surfaceMuted,
-                  borderColor: palette.border,
-                },
-              ]}
-            />
-            {isFamily ? (
+          {isFamily ? (
+            <View style={{ gap: AppSpacing.sm }}>
+              <TextInput
+                value={participantDraft}
+                onChangeText={setParticipantDraft}
+                placeholder={t.createGroup.familyPlaceholder}
+                placeholderTextColor={palette.textMuted}
+                onSubmitEditing={handleAddParticipant}
+                style={[
+                  styles.friendInputFull,
+                  {
+                    color: palette.text,
+                    backgroundColor: palette.surfaceMuted,
+                    borderColor: palette.border,
+                  },
+                ]}
+              />
               <StepperControl
                 value={participantCountDraft}
                 onChange={setParticipantCountDraft}
                 label={t.createGroup.membersCountLabel}
                 palette={palette}
               />
-            ) : null}
-            <Button
-              palette={palette}
-              title={t.common.add}
-              variant="secondary"
-              onPress={handleAddParticipant}
-            />
-          </View>
+              <Button
+                palette={palette}
+                title={t.common.add}
+                icon="add-circle-outline"
+                variant="secondary"
+                onPress={handleAddParticipant}
+              />
+            </View>
+          ) : (
+            <View style={[styles.addRow, isTiny ? { flexDirection: 'column', alignItems: 'stretch' } : null]}>
+              <TextInput
+                value={participantDraft}
+                onChangeText={setParticipantDraft}
+                placeholder={t.createGroup.friendPlaceholder}
+                placeholderTextColor={palette.textMuted}
+                onSubmitEditing={handleAddParticipant}
+                style={[
+                  styles.friendInput,
+                  isTiny ? { flex: 0, width: '100%' } : null,
+                  {
+                    color: palette.text,
+                    backgroundColor: palette.surfaceMuted,
+                    borderColor: palette.border,
+                  },
+                ]}
+              />
+              <Button
+                palette={palette}
+                title={t.common.add}
+                variant="secondary"
+                onPress={handleAddParticipant}
+              />
+            </View>
+          )}
 
           {participants.length > 0 ? (
             <View style={styles.friendsList}>
@@ -383,6 +407,7 @@ const styles = StyleSheet.create({
   },
   modeCard: {
     flex: 1,
+    minWidth: 0,
     borderWidth: 1.5,
     borderRadius: AppRadius.lg,
     padding: AppSpacing.md,
@@ -396,31 +421,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 2,
   },
-  ownerRow: {
+  stepperInlineRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: AppSpacing.sm,
-  },
-  stepperGroup: {
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
+    gap: AppSpacing.sm,
   },
   stepperBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: AppRadius.md,
-    height: 48,
+    height: 44,
     paddingHorizontal: 4,
   },
   stepperBtn: {
-    width: 28,
+    width: 30,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepperVal: {
-    minWidth: 22,
+    minWidth: 24,
     textAlign: 'center',
     fontWeight: '800',
     fontSize: 15,
@@ -440,15 +462,24 @@ const styles = StyleSheet.create({
   addRow: {
     flexDirection: 'row',
     gap: 8,
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   friendInput: {
     flex: 1,
+    minWidth: 0,
     height: 48,
     borderWidth: 1,
     borderRadius: AppRadius.md,
     paddingHorizontal: 12,
-    fontSize: 14,
+    fontSize: 16,
+  },
+  friendInputFull: {
+    width: '100%',
+    height: 48,
+    borderWidth: 1,
+    borderRadius: AppRadius.md,
+    paddingHorizontal: 12,
+    fontSize: 16,
   },
   friendsList: {
     flexDirection: 'row',

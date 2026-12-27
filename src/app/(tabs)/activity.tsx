@@ -11,7 +11,7 @@ export default function GlobalActivityScreen() {
   const groupNameMap = new Map(groups.map((g) => [g.group.id, g.group.name]));
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer palette={palette} inTab>
       {recentActivity.length === 0 ? (
         <EmptyState
           palette={palette}

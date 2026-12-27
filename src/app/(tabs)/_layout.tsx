@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, cardShadow } from '@/theme/tokens';
 
@@ -33,6 +34,8 @@ function TabIcon({
 
 export default function TabsLayout() {
   const { palette, t } = useApp();
+  const insets = useSafeAreaInsets();
+  const tabBottomPad = Math.max(insets.bottom, 8);
 
   return (
     <Tabs
@@ -45,8 +48,8 @@ export default function TabsLayout() {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 76 : 66,
-          paddingBottom: Platform.OS === 'ios' ? 16 : 8,
+          height: 58 + tabBottomPad,
+          paddingBottom: tabBottomPad,
           paddingTop: 6,
           ...(cardShadow(palette) as object),
         },

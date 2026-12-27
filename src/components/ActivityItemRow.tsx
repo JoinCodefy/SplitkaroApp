@@ -148,7 +148,7 @@ export function ActivityItemRow({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingVertical: AppSpacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: AppSpacing.md,
@@ -159,9 +159,12 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+    marginTop: 2,
   },
   content: {
     flex: 1,
+    minWidth: 0,
   },
   title: {
     fontSize: 14,

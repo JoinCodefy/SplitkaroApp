@@ -18,6 +18,7 @@ import {
   InputField,
   ScalePressable,
   SegmentedControl,
+  useResponsiveLayout,
 } from '@/components/ui/Primitives';
 import {
   EXPENSE_CATEGORY_META,
@@ -80,6 +81,7 @@ export function ExpenseForm({
   onSubmit,
 }: ExpenseFormProps) {
   const { palette, t, preferences, identity, showToast } = useApp();
+  const { isTiny } = useResponsiveLayout();
   const currencyCfg = CURRENCIES[currency];
   const isFamilyGroup = groupType === 'family';
 
@@ -401,7 +403,11 @@ export function ExpenseForm({
             placeholder="0"
             placeholderTextColor={palette.textMuted}
             keyboardType="decimal-pad"
-            style={[styles.heroAmountInput, { color: palette.text }]}
+            style={[
+              styles.heroAmountInput,
+              isTiny ? { fontSize: 34, minWidth: 96 } : null,
+              { color: palette.text },
+            ]}
           />
         </View>
 
@@ -558,7 +564,11 @@ export function ExpenseForm({
             {members.map((m) => (
               <View key={m.id} style={styles.splitMemberRow}>
                 <Avatar name={m.displayName} palette={palette} size={34} />
-                <Text style={[styles.memberName, { color: palette.text }]}>{m.displayName}</Text>
+                <Text
+                  style={[styles.memberName, { color: palette.text }]}
+                  numberOfLines={2}>
+                  {m.displayName}
+                </Text>
                 <TextInput
                   value={multiPayerInputs[m.id] ?? ''}
                   onChangeText={(txt) =>
@@ -569,6 +579,7 @@ export function ExpenseForm({
                   keyboardType="decimal-pad"
                   style={[
                     styles.smallInput,
+                    isTiny ? { width: 76 } : null,
                     {
                       color: palette.text,
                       backgroundColor: palette.surfaceMuted,
@@ -668,9 +679,14 @@ export function ExpenseForm({
 
                 <Avatar name={m.displayName} palette={palette} size={32} />
 
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.memberName, { color: palette.text }]}>{m.displayName}</Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={[styles.memberName, { color: palette.text }]}
+                    numberOfLines={2}>
+                    {m.displayName}
+                  </Text>
                   <Text style={{ fontSize: 12, color: palette.textMuted, fontWeight: '600' }}>
+                    {isFamilyGroup ? `${m.memberCount} ${t.createGroup.membersCountLabel} · ` : ''}
                     {included
                       ? computed
                         ? formatMoney(computed.owedMinor, currency)
@@ -691,6 +707,7 @@ export function ExpenseForm({
                       keyboardType={splitMethod === 'shares' ? 'number-pad' : 'decimal-pad'}
                       style={[
                         styles.smallInput,
+                        isTiny ? { width: 72 } : null,
                         {
                           color: palette.text,
                           backgroundColor: palette.surfaceMuted,
@@ -698,7 +715,7 @@ export function ExpenseForm({
                         },
                       ]}
                     />
-                    <Text style={{ color: palette.textMuted, fontSize: 12, width: 20 }}>
+                    <Text style={{ color: palette.textMuted, fontSize: 12, minWidth: 16 }}>
                       {splitMethod === 'percentage'
                         ? '%'
                         : splitMethod === 'shares'
@@ -762,25 +779,26 @@ export function ExpenseForm({
               placeholder="YYYY-MM-DD"
               value={expenseDate}
               onChangeText={setExpenseDate}
-              rightElement={
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <Pressable
-                    onPress={() => setExpenseDate(todayIsoDate())}
-                    style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
-                    <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>
-                      Today
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setExpenseDate(yesterdayIsoDate())}
-                    style={[styles.chipMini, { backgroundColor: palette.surface }]}>
-                    <Text style={{ color: palette.textSecondary, fontSize: 11, fontWeight: '700' }}>
-                      Yesterday
-                    </Text>
-                  </Pressable>
-                </View>
-              }
             />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: -8, marginBottom: AppSpacing.md }}>
+              <Pressable
+                onPress={() => setExpenseDate(todayIsoDate())}
+                style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
+                <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '700' }}>
+                  Today
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setExpenseDate(yesterdayIsoDate())}
+                style={[
+                  styles.chipMini,
+                  { backgroundColor: palette.surfaceMuted, borderWidth: 1, borderColor: palette.border },
+                ]}>
+                <Text style={{ color: palette.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  Yesterday
+                </Text>
+              </Pressable>
+            </View>
             <InputField
               palette={palette}
               label={t.expenseForm.notes}
@@ -844,6 +862,8 @@ const styles = StyleSheet.create({
     fontSize: 42,
     fontWeight: '800',
     minWidth: 110,
+    maxWidth: '82%',
+    flexShrink: 1,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
     paddingVertical: 4,
@@ -865,6 +885,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 8,
+    flexShrink: 1,
   },
   categoryScroll: {
     flexDirection: 'row',
@@ -891,12 +912,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: AppSpacing.sm,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   memberPills: {
     flexDirection: 'row',
@@ -921,7 +945,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   memberName: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -929,15 +953,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
   },
   smallInput: {
-    width: 90,
-    height: 38,
+    width: 84,
+    height: 40,
     borderWidth: 1,
     borderRadius: AppRadius.sm,
     paddingHorizontal: 10,
     textAlign: 'right',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
   },
   extrasToggle: {
