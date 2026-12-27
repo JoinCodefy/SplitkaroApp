@@ -164,11 +164,17 @@ export default function CreateGroupScreen() {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             {t.createGroup.groupType}
           </Text>
-          <View style={[styles.modeCardsRow, width < 340 ? { flexDirection: 'column' } : null]}>
+          <View style={styles.modeCardsRow}>
             {PRIMARY_GROUP_TYPES.map((gt) => {
               const meta = GROUP_TYPE_META[gt];
               const active = type === gt;
               const hint = gt === 'family' ? t.createGroup.familyHint : t.createGroup.friendsHint;
+              const modeBasisStyle =
+                width < 340
+                  ? styles.modeCardFull
+                  : PRIMARY_GROUP_TYPES.length > 2 && width >= 600
+                    ? styles.modeCardThreeCol
+                    : styles.modeCardTwoCol;
               return (
                 <ScalePressable
                   key={gt}
@@ -182,6 +188,7 @@ export default function CreateGroupScreen() {
                   }}
                   style={[
                     styles.modeCard,
+                    modeBasisStyle,
                     {
                       backgroundColor: active ? palette.primarySoft : palette.surfaceMuted,
                       borderColor: active ? palette.primary : palette.border,
@@ -203,6 +210,7 @@ export default function CreateGroupScreen() {
                       color: active ? palette.primary : palette.text,
                       fontWeight: '800',
                       fontSize: 15,
+                      width: '100%',
                     }}>
                     {t.groupTypes[gt]}
                   </Text>
@@ -211,6 +219,7 @@ export default function CreateGroupScreen() {
                       color: palette.textSecondary,
                       fontSize: 11,
                       lineHeight: 15,
+                      width: '100%',
                     }}>
                     {hint}
                   </Text>
@@ -403,15 +412,29 @@ const styles = StyleSheet.create({
   },
   modeCardsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: AppSpacing.sm,
+    width: '100%',
   },
   modeCard: {
-    flex: 1,
     minWidth: 0,
+    maxWidth: '100%',
     borderWidth: 1.5,
     borderRadius: AppRadius.lg,
     padding: AppSpacing.md,
     gap: 6,
+  },
+  modeCardFull: {
+    flexBasis: '100%',
+    flexGrow: 1,
+  },
+  modeCardTwoCol: {
+    flexBasis: '46%',
+    flexGrow: 1,
+  },
+  modeCardThreeCol: {
+    flexBasis: '31%',
+    flexGrow: 1,
   },
   modeIconCircle: {
     width: 40,

@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   Text,
   TextInput,
@@ -39,6 +40,72 @@ export function useResponsiveLayout() {
   };
 }
 
+const OUTER_LAYOUT_KEYS = new Set<keyof ViewStyle>([
+  'flex',
+  'flexGrow',
+  'flexShrink',
+  'flexBasis',
+  'width',
+  'minWidth',
+  'maxWidth',
+  'alignSelf',
+  'margin',
+  'marginTop',
+  'marginBottom',
+  'marginLeft',
+  'marginRight',
+  'marginHorizontal',
+  'marginVertical',
+  'marginStart',
+  'marginEnd',
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'zIndex',
+]);
+
+function splitScalePressableStyle(style?: StyleProp<ViewStyle>): {
+  outerStyle: ViewStyle;
+  innerStyle: ViewStyle;
+} {
+  const flattened = StyleSheet.flatten(style);
+  const outerObj: Record<string, unknown> = {};
+  const innerObj: Record<string, unknown> = {};
+
+  if (flattened) {
+    for (const [key, val] of Object.entries(flattened)) {
+      if (val === undefined) continue;
+      if (OUTER_LAYOUT_KEYS.has(key as keyof ViewStyle)) {
+        outerObj[key] = val;
+      } else {
+        innerObj[key] = val;
+      }
+    }
+  }
+
+  const hasFlexSizing =
+    outerObj.flex !== undefined ||
+    outerObj.flexGrow !== undefined ||
+    outerObj.flexBasis !== undefined;
+
+  if (hasFlexSizing || outerObj.width !== undefined) {
+    innerObj.width = '100%';
+  }
+  if (hasFlexSizing) {
+    innerObj.flexGrow = 1;
+    if (outerObj.minWidth === undefined) {
+      outerObj.minWidth = 0;
+    }
+  }
+
+  return {
+    outerStyle: outerObj as ViewStyle,
+    innerStyle: innerObj as ViewStyle,
+  };
+}
+
 export function ScalePressable({
   onPress,
   disabled,
@@ -51,10 +118,11 @@ export function ScalePressable({
   disabled?: boolean;
   accessibilityRole?: 'button' | 'tab' | 'none';
   accessibilityLabel?: string;
-  style?: ViewStyle | ViewStyle[];
+  style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
   const [scale] = useState(() => new Animated.Value(1));
+  const { outerStyle, innerStyle } = splitScalePressableStyle(style);
 
   const animateTo = (val: number) => {
     Animated.spring(scale, {
@@ -80,10 +148,11 @@ export function ScalePressable({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
+        outerStyle,
         Platform.OS === 'web' ? ({ cursor: disabled ? 'default' : 'pointer' } as ViewStyle) : null,
         pressed && !disabled ? { opacity: 0.94 } : null,
       ]}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+      <Animated.View style={[innerStyle, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );
 }
@@ -726,7 +795,7 @@ const styles = StyleSheet.create({
   },
   segmentItemGrid: {
     flex: 0,
-    flexBasis: '48.5%',
+    flexBasis: '46%',
     flexGrow: 1,
     minHeight: 38,
   },

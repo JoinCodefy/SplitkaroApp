@@ -623,7 +623,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   quickTileTwoCol: {
-    flexBasis: '48%',
+    flexBasis: '46%',
     flexGrow: 1,
   },
   quickTileFourCol: {
