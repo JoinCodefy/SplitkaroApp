@@ -1,56 +1,161 @@
-# Welcome to your Expo app 👋
+# SplitKaro
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**SplitKaro** is a guest-first, offline-first Indian expense-sharing application built with **Expo (SDK 58)**, **React Native**, **Expo Router**, **TypeScript**, **Expo SQLite** (iOS/Android), **Dexie.js / IndexedDB** (Web), **Supabase** (Anonymous Auth, PostgreSQL, RLS, RPC, Realtime), and **Vercel** hosting.
 
-## Get started
+---
 
-1. Install dependencies
+## Key Features
 
-   ```bash
-   npm install
-   ```
+- **Zero Forced Login / OTP**: First launch automatically creates and persists an anonymous guest session (`supabase.auth.signInAnonymously()`, with seamless local fallback when offline). Optional email account linking is available in Personal Settings.
+- **Exact Integer Money Engine**: All amounts are stored and calculated in integer minor currency units (e.g., paise for `INR`) using `BigInt` Hamilton Largest-Remainder apportionment — zero floating-point rounding bugs.
+- **5 Splitting Methods + Multi-Payer**:
+  - Equal split, Unequal / Exact split, Percentage (`%` in basis points), Shares (`1x`, `2x`, etc.), and Exclude selected members.
+  - Supports single or multiple payers with exact sum enforcement on both client and PostgreSQL RPC.
+- **Minimum Practical Settlement Engine**: Eliminates exact opposing pairs first, then minimizes transfers without ever modifying original expense records. Partial settlements are fully supported.
+- **Offline-First Storage & Real-Time Sync**:
+  - **Mobile (iOS/Android)**: `expo-sqlite` with ordered versioned migrations (`schema_migrations`).
+  - **Web**: IndexedDB via `Dexie.js` with versioned schema stores.
+  - **Outbox Queue + Sync Engine**: Every local write commits atomically with an audit log and `sync_outbox` entry, automatically syncing on reconnect (`NetInfo`), app foreground (`AppState`), and opportunistic background tasks (`expo-background-task`).
+  - **Realtime Reconciliation**: Supabase Realtime changes trigger authoritative RPC delta pulls (`pull_group_delta_rpc`) — raw realtime payloads are never trusted blindly.
+  - **Conflict & Tombstone Resolution**: Optimistic concurrency via `revision` numbers, mutation idempotency (`processed_client_mutations`), soft-delete tombstones, and deterministic server-authoritative reconciliation with user-visible conflict notices.
+- **Secure Group Invitations**: Raw invite tokens are never stored in PostgreSQL (`token_hash` SHA-256 only). Joining goes through rate-limited `join_group_by_invite_rpc`; direct `INSERT` into `group_members` is blocked by RLS. Includes QR code generation, camera QR scanning, WhatsApp share, link rotation, and revocation.
+- **Backup & Restore**: Versioned JSON export with SHA-256 integrity checksum, Zod validation, duplicate detection, and non-destructive restore confirmation.
+- **Bilingual UI + Dark Mode**: Instant English & हिन्दी (Hindi) switching and Light / Dark / System theme support.
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## Project Architecture
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+src/
+├── app/                         # Expo Router screens (14 main flows + layouts)
+│   ├── (tabs)/
+│   │   ├── index.tsx            # 1. Home dashboard
+│   │   ├── activity.tsx         # 10a. Global activity history
+│   │   └── settings.tsx         # 12. Personal settings & guest recovery info
+│   ├── group/
+│   │   ├── create.tsx           # 2. Create group
+│   │   └── [id]/
+│   │       ├── index.tsx        # 3. Group details
+│   │       ├── members.tsx      # 4. Add/manage members
+│   │       ├── invite.tsx       # 14. Invite & QR screen
+│   │       ├── settle.tsx       # 9. Settlement screen
+│   │       ├── activity.tsx     # 10b. Group activity history
+│   │       ├── settings.tsx     # 11. Group settings & report export
+│   │       └── expense/
+│   │           ├── add.tsx      # 6. Add expense
+│   │           └── [expenseId]/
+│   │               ├── index.tsx # 7. Expense details & audit trail
+│   │               └── edit.tsx  # 8. Edit expense
+│   ├── join.tsx                 # 5. Join group (deep link + QR scanner)
+│   └── backup.tsx               # 13. Backup & restore
+├── components/                  # Reusable fintech UI primitives, ExpenseForm, SyncStatusPill
+├── db/                          # Unified LocalRepository + SQLite & Dexie adapters
+├── domain/                      # Types, integer money math, splitting, settlement, Zod schemas
+├── i18n/                        # English & Hindi dictionaries
+├── services/                    # Supabase client, anonymous guest auth, backup, invite links
+├── sync/                        # SyncEngine, RemoteSyncGateway, conflict resolver, background sync
+└── theme/                       # Emerald green fintech light/dark palettes
+supabase/
+├── config.toml                  # Local Supabase CLI config (Anonymous sign-in enabled)
+└── migrations/
+    ├── 202612270001_initial_schema.sql
+    ├── 202612270002_rls_and_realtime.sql
+    └── 202612270003_rpc_functions.sql
+api/                             # Optional Vercel serverless endpoints (health & OG invite landing)
+tests/                           # Vitest unit, storage, multi-user sync, security & backup suites
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## Local Setup & Supabase Configuration
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Install Dependencies
 
-## Learn more
+```bash
+npm install
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 2. Configure Supabase
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+1. Create a Supabase project (or start local Supabase with Docker via `supabase start`).
+2. Enable **Anonymous Sign-Ins** in Supabase Dashboard:
+   **Authentication -> Providers -> Anonymous Sign-Ins -> Enable**.
+3. Apply SQL migrations in `supabase/migrations/` in order:
+   ```bash
+   supabase db push
+   # Or run the three SQL files in Supabase SQL Editor:
+   # 1. supabase/migrations/202612270001_initial_schema.sql
+   # 2. supabase/migrations/202612270002_rls_and_realtime.sql
+   # 3. supabase/migrations/202612270003_rpc_functions.sql
+   ```
+4. Copy `.env.example` to `.env.local` and set your public project keys (never put `SUPABASE_SERVICE_ROLE_KEY` in `EXPO_PUBLIC_*`):
+   ```bash
+   cp .env.example .env.local
+   ```
+   Set:
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+   - `EXPO_PUBLIC_APP_URL` (e.g. `https://your-splitkaro-domain.vercel.app`)
 
-## Join the community
+> Note: Even without Supabase configured, SplitKaro runs completely in offline local-first mode using SQLite on mobile and IndexedDB on web.
 
-Join our community of developers creating universal apps.
+---
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Running the Application
+
+```bash
+# Start Expo dev server (choose Android, iOS, or Web)
+npm start
+
+# Run directly on platforms
+npm run web
+npm run android
+npm run ios
+
+# Build static production web bundle (outputs to dist/)
+npm run build:web
+```
+
+---
+
+## Running Checks & Tests
+
+```bash
+# TypeScript strict check
+npm run typecheck
+
+# ESLint / Expo lint
+npm run lint
+
+# Automated unit, IndexedDB, SQLite, multi-user sync & security tests
+npm test
+```
+
+If `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` are set in your environment, `tests/supabase-live.integration.test.ts` will also execute live anonymous auth, RPC, and cross-group RLS isolation checks against Supabase (otherwise it skips cleanly).
+
+---
+
+## Anonymous Account Recovery Limitations
+
+- SplitKaro creates an anonymous Supabase identity on first launch with **no phone number or password**.
+- Clearing browser storage (IndexedDB/localStorage) on web or uninstalling the app on mobile without linking an email or exporting a JSON backup permanently loses access to that anonymous identity's private key/session.
+- Users are clearly informed in **Personal Settings** and encouraged to export JSON backups via **Backup & Restore** or optionally link an email address.
+
+---
+
+## Vercel Deployment
+
+`vercel.json` is preconfigured for Expo single-page web export + SPA route fallback (`/join`, `/group/...`) + optional serverless routes (`/api/health`, `/api/invite-landing`).
+
+1. Import the repository in Vercel.
+2. Set Environment Variables in Vercel Project Settings:
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+   - `EXPO_PUBLIC_APP_URL` (your production URL, e.g. `https://splitkaro.vercel.app`)
+   - `EXPO_PUBLIC_APP_SCHEME` (`splitkaro`)
+3. Deploy:
+   ```bash
+   npx vercel --prod
+   ```
+4. Add your production URL (`https://your-domain.vercel.app/**`) to Supabase **Authentication -> URL Configuration -> Redirect URLs**.
