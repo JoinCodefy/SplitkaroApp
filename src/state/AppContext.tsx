@@ -186,43 +186,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     async function bootstrap() {
-      await repo.init();
+      try {
+        await repo.init();
 
-      let prefs: AppPreferences = {
-        ...DEFAULT_PREFS,
-        deviceId: generateUuid(),
-      };
-      const rawPrefs = await repo.getMetadata(PREFS_KEY);
-      if (rawPrefs) {
-        try {
-          prefs = { ...prefs, ...(JSON.parse(rawPrefs) as Partial<AppPreferences>) };
-        } catch {
-          // keep defaults
+        let prefs: AppPreferences = {
+          ...DEFAULT_PREFS,
+          deviceId: generateUuid(),
+        };
+        const rawPrefs = await repo.getMetadata(PREFS_KEY);
+        if (rawPrefs) {
+          try {
+            prefs = { ...prefs, ...(JSON.parse(rawPrefs) as Partial<AppPreferences>) };
+          } catch {
+            // keep defaults
+          }
+        } else {
+          await repo.setMetadata(PREFS_KEY, JSON.stringify(prefs));
         }
-      } else {
-        await repo.setMetadata(PREFS_KEY, JSON.stringify(prefs));
+
+        const guest = await ensureGuestSession(repo);
+        if (!active) return;
+
+        identityUserIdRef.current = guest.identity.userId;
+        setPreferences(prefs);
+        setIdentity(guest.identity);
+        await loadLocalSnapshot(guest.identity.userId);
+        await syncEngine.refreshOutboxSummary();
+        setReady(true);
+
+        const net = await NetInfo.fetch();
+        const online = Boolean(net.isConnected && net.isInternetReachable !== false);
+        await syncEngine.setOnline(online);
+        if (online) {
+          void syncEngine.syncAll(false);
+        }
+
+        void registerSupportedBackgroundSync(async () => {
+          await syncEngine.syncAll(false);
+        });
+      } catch (err) {
+        console.warn('SplitKaro bootstrap error:', err);
+        if (active) {
+          setReady(true);
+        }
       }
-
-      const guest = await ensureGuestSession(repo);
-      if (!active) return;
-
-      identityUserIdRef.current = guest.identity.userId;
-      setPreferences(prefs);
-      setIdentity(guest.identity);
-      await loadLocalSnapshot(guest.identity.userId);
-      await syncEngine.refreshOutboxSummary();
-      setReady(true);
-
-      const net = await NetInfo.fetch();
-      const online = Boolean(net.isConnected && net.isInternetReachable !== false);
-      await syncEngine.setOnline(online);
-      if (online) {
-        void syncEngine.syncAll(false);
-      }
-
-      void registerSupportedBackgroundSync(async () => {
-        await syncEngine.syncAll(false);
-      });
     }
 
     void bootstrap();

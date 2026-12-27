@@ -1,6 +1,8 @@
 import initSqlJs, { type Database } from 'sql.js';
 import { describe, expect, it } from 'vitest';
 import { DexieRepository } from '@/db/dexie/DexieRepository';
+import { SafeWebRepository } from '@/db/getLocalRepository.web';
+import { InMemoryRepository } from '@/db/memory/InMemoryRepository';
 import type { LocalRepository } from '@/db/repository';
 import { type SqlBindParam, type SqlDriver, SqliteRepository } from '@/db/sqlite/SqliteRepository';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
@@ -182,4 +184,31 @@ void runRepositoryContractSuite('SQLite Migrations & Driver', async () => {
   const SQL = await initSqlJs();
   const db = new SQL.Database();
   return new SqliteRepository(new SqlJsDriver(db));
+});
+
+void runRepositoryContractSuite('InMemory Fallback Repository', async () => {
+  return new InMemoryRepository();
+});
+
+describe('SafeWebRepository IndexedDB Fallback', () => {
+  it('falls back cleanly without throwing MissingAPIError when indexedDB is unavailable', async () => {
+    const originalIndexedDb = globalThis.indexedDB;
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const repo = new SafeWebRepository();
+      await repo.init();
+      await repo.setMetadata('fallback_check', 'ok');
+      expect(await repo.getMetadata('fallback_check')).toBe('ok');
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: originalIndexedDb,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
 });
