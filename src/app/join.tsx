@@ -1,17 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Button, Card, InputField, ScreenContainer, useResponsiveLayout } from '@/components/ui/Primitives';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  Badge,
+  Button,
+  Card,
+  InputField,
+  ScalePressable,
+  ScreenContainer,
+  useResponsiveLayout,
+} from '@/components/ui/Primitives';
 import { parseInviteTokenFromInput } from '@/services/sharing/inviteLinks';
 import { useApp } from '@/state/AppContext';
+import type { InvitePreviewResult } from '@/sync/remoteGateway';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
+
+const NEW_MEMBER_CHOICE = '__new__';
 
 export default function JoinGroupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ token?: string; code?: string }>();
-  const { palette, t, preferences, syncState, joinGroupByToken, showToast } = useApp();
+  const { palette, t, preferences, syncState, previewInviteToken, joinGroupByToken, showToast } =
+    useApp();
   const { width, stackButtons } = useResponsiveLayout();
 
   const rawParamToken = Array.isArray(params.token)
@@ -22,11 +34,79 @@ export default function JoinGroupScreen() {
   const [displayName, setDisplayName] = useState(preferences.displayName);
   const [editedToken, setEditedToken] = useState<string | null>(null);
   const tokenInput = editedToken ?? initialToken;
+  const parsedToken = parseInviteTokenFromInput(tokenInput);
+
+  const [previewState, setPreviewState] = useState<{
+    token: string;
+    data: InvitePreviewResult | null;
+  } | null>(null);
+  const [failedPreviewToken, setFailedPreviewToken] = useState<string | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<string>(NEW_MEMBER_CHOICE);
+
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const scanLockRef = useRef(false);
+
+  const activePreview =
+    parsedToken && previewState?.token === parsedToken ? previewState.data : null;
+  const isCheckingPreview = Boolean(
+    parsedToken &&
+      syncState.isOnline &&
+      previewState?.token !== parsedToken &&
+      failedPreviewToken !== parsedToken &&
+      !error,
+  );
+
+  useEffect(() => {
+    if (!parsedToken || !syncState.isOnline) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void previewInviteToken(parsedToken)
+        .then((data) => {
+          if (!active) return;
+          setPreviewState({ token: parsedToken, data });
+          setFailedPreviewToken(null);
+          setError(null);
+          if (data && data.claimableMembers.length > 0) {
+            const prefName = preferences.displayName.trim().toLowerCase();
+            const matched = prefName
+              ? data.claimableMembers.find((m) => m.displayName.toLowerCase() === prefName)
+              : undefined;
+            setSelectedChoice(matched ? matched.id : data.claimableMembers[0].id);
+          } else {
+            setSelectedChoice(NEW_MEMBER_CHOICE);
+          }
+        })
+        .catch((err) => {
+          if (!active) return;
+          setPreviewState(null);
+          setFailedPreviewToken(parsedToken);
+          const rawMsg = err instanceof Error ? err.message : t.common.error;
+          const isNotFound = rawMsg.toLowerCase().includes('not found');
+          setError(isNotFound ? `${rawMsg}\n\n${t.joinGroup.syncNeededHint}` : rawMsg);
+        });
+    }, 150);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [
+    parsedToken,
+    preferences.displayName,
+    previewInviteToken,
+    syncState.isOnline,
+    t.common.error,
+    t.joinGroup.syncNeededHint,
+  ]);
+
+  const claimableMembers = activePreview?.claimableMembers ?? [];
+  const selectedClaimMember =
+    selectedChoice !== NEW_MEMBER_CHOICE
+      ? claimableMembers.find((m) => m.id === selectedChoice) ?? null
+      : null;
 
   const handleToggleScan = async () => {
     setError(null);
@@ -62,9 +142,16 @@ export default function JoinGroupScreen() {
       return;
     }
 
+    if (activePreview?.alreadyMember) {
+      router.replace(`/group/${activePreview.group.id}`);
+      return;
+    }
+
     setJoining(true);
     try {
-      const joined = await joinGroupByToken(token, displayName.trim() || 'Guest');
+      const claimId = selectedClaimMember?.id;
+      const resolvedName = claimId ? selectedClaimMember.displayName : displayName.trim() || 'Guest';
+      const joined = await joinGroupByToken(token, resolvedName, claimId);
       showToast(t.joinGroup.successJoined);
       router.replace(`/group/${joined.group.id}`);
     } catch (err) {
@@ -76,6 +163,14 @@ export default function JoinGroupScreen() {
       setJoining(false);
     }
   };
+
+  const joinButtonLabel = activePreview?.alreadyMember
+    ? t.joinGroup.openGroupButton
+    : selectedClaimMember
+      ? t.joinGroup.joinAsSelectedButton.replace('{name}', selectedClaimMember.displayName)
+      : joining
+        ? t.joinGroup.joiningNow
+        : t.joinGroup.joinButton;
 
   return (
     <ScreenContainer palette={palette}>
@@ -110,36 +205,156 @@ export default function JoinGroupScreen() {
                 {error}
               </Text>
             </View>
-          ) : parseInviteTokenFromInput(tokenInput) && !scanning ? (
-            <View
-              style={[
-                styles.alertBox,
-                { backgroundColor: palette.positiveSoft, borderColor: palette.positive },
-              ]}>
-              <Ionicons name="checkmark-circle-outline" size={18} color={palette.positive} />
-              <Text style={{ color: palette.positive, fontSize: 12, flex: 1, fontWeight: '700' }}>
-                {joining ? t.joinGroup.joiningNow : t.joinGroup.joinButton} — {t.joinGroup.displayNameLabel}
-              </Text>
-            </View>
           ) : null}
-
-          <InputField
-            palette={palette}
-            label={t.joinGroup.displayNameLabel}
-            placeholder="e.g., Rohan"
-            value={displayName}
-            onChangeText={setDisplayName}
-          />
 
           <InputField
             palette={palette}
             label={t.joinGroup.tokenLabel}
             placeholder={t.joinGroup.tokenPlaceholder}
             value={tokenInput}
-            onChangeText={setEditedToken}
+            onChangeText={(txt) => {
+              setError(null);
+              setFailedPreviewToken(null);
+              setEditedToken(txt);
+            }}
             autoCapitalize="none"
             autoCorrect={false}
           />
+
+          {isCheckingPreview ? (
+            <View
+              style={[
+                styles.alertBox,
+                { backgroundColor: palette.infoSoft, borderColor: palette.info },
+              ]}>
+              <ActivityIndicator size="small" color={palette.info} />
+              <Text style={{ color: palette.info, fontSize: 12, fontWeight: '700', flex: 1 }}>
+                {t.joinGroup.checkingInvite}
+              </Text>
+            </View>
+          ) : null}
+
+          {activePreview ? (
+            <View
+              style={[
+                styles.previewCard,
+                { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+              ]}>
+              <View style={styles.previewHeader}>
+                <Text style={{ color: palette.text, fontSize: 17, fontWeight: '800', flex: 1 }}>
+                  {activePreview.group.name}
+                </Text>
+                <Badge
+                  label={`${t.groupTypes[activePreview.group.type]} · ${activePreview.group.currency}`}
+                  color={palette.primary}
+                  backgroundColor={palette.surface}
+                />
+              </View>
+
+              {activePreview.alreadyMember ? (
+                <Text style={{ color: palette.primaryDark, fontSize: 13, fontWeight: '700' }}>
+                  {t.joinGroup.alreadyMemberHint} ({activePreview.alreadyMember.displayName})
+                </Text>
+              ) : claimableMembers.length > 0 ? (
+                <View style={{ marginTop: 6 }}>
+                  <Text style={{ color: palette.text, fontSize: 14, fontWeight: '800' }}>
+                    {t.joinGroup.pickYourSpotTitle}
+                  </Text>
+                  <Text
+                    style={{
+                      color: palette.textSecondary,
+                      fontSize: 12,
+                      lineHeight: 17,
+                      marginTop: 2,
+                      marginBottom: 10,
+                    }}>
+                    {t.joinGroup.pickYourSpotHint}
+                  </Text>
+
+                  <View style={styles.choicesWrap}>
+                    {claimableMembers.map((m) => {
+                      const active = selectedChoice === m.id;
+                      return (
+                        <ScalePressable
+                          key={m.id}
+                          onPress={() => setSelectedChoice(m.id)}
+                          style={[
+                            styles.choicePill,
+                            {
+                              backgroundColor: active ? palette.primary : palette.surface,
+                              borderColor: active ? palette.primary : palette.borderStrong,
+                            },
+                          ]}>
+                          <Ionicons
+                            name={active ? 'checkmark-circle' : 'person-outline'}
+                            size={16}
+                            color={active ? palette.primaryText : palette.primary}
+                          />
+                          <Text
+                            style={{
+                              color: active ? palette.primaryText : palette.text,
+                              fontWeight: '700',
+                              fontSize: 13,
+                            }}>
+                            {activePreview.group.type === 'family' && m.memberCount > 1
+                              ? `${m.displayName} (${m.memberCount})`
+                              : m.displayName}
+                          </Text>
+                        </ScalePressable>
+                      );
+                    })}
+
+                    <ScalePressable
+                      onPress={() => setSelectedChoice(NEW_MEMBER_CHOICE)}
+                      style={[
+                        styles.choicePill,
+                        {
+                          backgroundColor:
+                            selectedChoice === NEW_MEMBER_CHOICE
+                              ? palette.primary
+                              : palette.surface,
+                          borderColor:
+                            selectedChoice === NEW_MEMBER_CHOICE
+                              ? palette.primary
+                              : palette.borderStrong,
+                        },
+                      ]}>
+                      <Ionicons
+                        name="person-add-outline"
+                        size={16}
+                        color={
+                          selectedChoice === NEW_MEMBER_CHOICE
+                            ? palette.primaryText
+                            : palette.textSecondary
+                        }
+                      />
+                      <Text
+                        style={{
+                          color:
+                            selectedChoice === NEW_MEMBER_CHOICE
+                              ? palette.primaryText
+                              : palette.textSecondary,
+                          fontWeight: '700',
+                          fontSize: 13,
+                        }}>
+                        {t.joinGroup.joinAsNewOption}
+                      </Text>
+                    </ScalePressable>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {!activePreview?.alreadyMember && selectedChoice === NEW_MEMBER_CHOICE ? (
+            <InputField
+              palette={palette}
+              label={t.joinGroup.displayNameLabel}
+              placeholder="e.g., Rohan"
+              value={displayName}
+              onChangeText={setDisplayName}
+            />
+          ) : null}
 
           <View style={[styles.btnGroup, stackButtons ? { flexDirection: 'column' } : null]}>
             <Button
@@ -152,8 +367,8 @@ export default function JoinGroupScreen() {
             />
             <Button
               palette={palette}
-              title={joining ? t.joinGroup.joiningNow : t.joinGroup.joinButton}
-              icon="enter-outline"
+              title={joinButtonLabel}
+              icon={activePreview?.alreadyMember ? 'arrow-forward-outline' : 'enter-outline'}
               loading={joining}
               onPress={() => void handleJoin()}
               style={stackButtons ? undefined : { flex: 1 }}
@@ -179,8 +394,9 @@ export default function JoinGroupScreen() {
                 if (!result.data || scanLockRef.current) return;
                 scanLockRef.current = true;
                 setScanning(false);
+                setError(null);
+                setFailedPreviewToken(null);
                 setEditedToken(result.data);
-                void handleJoin(result.data);
               }}
             />
           </Card>
@@ -209,6 +425,34 @@ const styles = StyleSheet.create({
     borderRadius: AppRadius.md,
     borderWidth: 1,
     marginBottom: AppSpacing.md,
+  },
+  previewCard: {
+    borderRadius: AppRadius.md,
+    borderWidth: 1,
+    padding: AppSpacing.md,
+    marginBottom: AppSpacing.md,
+    gap: 8,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  choicesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  choicePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: AppRadius.full,
+    borderWidth: 1,
   },
   btnGroup: {
     flexDirection: 'row',

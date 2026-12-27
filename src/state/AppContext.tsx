@@ -24,6 +24,7 @@ import { ensureGuestSession, linkEmailToGuestAccount } from '@/services/auth/gue
 import { isSupabaseConfigured } from '@/services/supabase/client';
 import { registerSupportedBackgroundSync } from '@/sync/backgroundSync';
 import { SupabaseRemoteGateway } from '@/sync/SupabaseRemoteGateway';
+import type { InvitePreviewResult } from '@/sync/remoteGateway';
 import { SyncEngine, type SyncStateSnapshot } from '@/sync/SyncEngine';
 import { DarkPalette, LightPalette, type AppPalette } from '@/theme/tokens';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
@@ -113,9 +114,11 @@ interface AppContextValue {
   saveSettlement: (settlement: SettlementRecord, isNew: boolean) => Promise<void>;
   deleteSettlement: (settlementId: string, groupId: string) => Promise<void>;
 
+  previewInviteToken: (rawToken: string) => Promise<InvitePreviewResult | null>;
   joinGroupByToken: (
     rawToken: string,
     displayName: string,
+    claimMemberId?: string,
   ) => Promise<{ group: GroupRecord; member: GroupMemberRecord }>;
 }
 
@@ -722,8 +725,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [findMyMemberId, identity?.userId, loadLocalSnapshot, repo, syncEngine],
   );
 
-  const joinGroupByToken = useCallback(
-    async (rawToken: string, displayName: string) => {
+  const previewInviteToken = useCallback(
+    async (rawToken: string): Promise<InvitePreviewResult | null> => {
       if (!isSupabaseConfigured()) {
         throw new Error(
           'Remote Supabase project is not configured. Configure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to join shared groups.',
@@ -739,13 +742,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      const cleanName = displayName.trim() || preferences.displayName.trim() || 'Guest';
-      if (!preferences.displayName && cleanName !== 'Guest') {
+      const preview = await gateway.previewGroupInvite(rawToken);
+      if (preview?.alreadyMember) {
+        await syncEngine.pullGroup(preview.group.id);
+        await loadLocalSnapshot(guest.identity.userId);
+        await syncEngine.refreshRealtimeSubscription();
+      }
+      return preview;
+    },
+    [gateway, loadLocalSnapshot, repo, syncEngine],
+  );
+
+  const joinGroupByToken = useCallback(
+    async (rawToken: string, displayName: string, claimMemberId?: string) => {
+      if (!isSupabaseConfigured()) {
+        throw new Error(
+          'Remote Supabase project is not configured. Configure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to join shared groups.',
+        );
+      }
+
+      const guest = await ensureGuestSession(repo);
+      setIdentity(guest.identity);
+      const readyRemote = await gateway.isReady();
+      if (!readyRemote) {
+        throw new Error(
+          'Unable to start a guest cloud session. Check internet access and make sure Anonymous Sign-Ins are enabled.',
+        );
+      }
+
+      const cleanName = claimMemberId
+        ? displayName.trim()
+        : displayName.trim() || preferences.displayName.trim() || 'Guest';
+      if (!preferences.displayName && cleanName && cleanName !== 'Guest') {
         await persistPrefs({ ...preferences, displayName: cleanName });
       }
 
       const memberId = generateUuid();
-      const joined = await gateway.joinGroupByInvite(rawToken, cleanName, memberId);
+      const joined = await gateway.joinGroupByInvite(
+        rawToken,
+        cleanName,
+        memberId,
+        claimMemberId,
+      );
+      if (!preferences.displayName && joined.member.displayName !== 'Guest') {
+        await persistPrefs({ ...preferences, displayName: joined.member.displayName });
+      }
       await repo.applyRemoteJoinedGroup(joined.group, joined.member);
       await syncEngine.pullGroup(joined.group.id);
       await loadLocalSnapshot(guest.identity.userId);
@@ -808,6 +849,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteExpense,
       saveSettlement,
       deleteSettlement,
+      previewInviteToken,
       joinGroupByToken,
     }),
     [
@@ -844,6 +886,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteExpense,
       saveSettlement,
       deleteSettlement,
+      previewInviteToken,
       joinGroupByToken,
     ],
   );

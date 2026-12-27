@@ -9,6 +9,7 @@ import type {
 import { getSupabaseClient, isSupabaseConfigured } from '@/services/supabase/client';
 import {
   type CreateGroupRemoteInput,
+  type InvitePreviewResult,
   type JoinGroupRemoteResult,
   mapRemoteActivity,
   mapRemoteExpenseRecord,
@@ -305,19 +306,68 @@ export class SupabaseRemoteGateway implements RemoteSyncGateway {
     };
   }
 
+  async previewGroupInvite(rawToken: string): Promise<InvitePreviewResult | null> {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Supabase client not configured.');
+
+    const { data, error } = await supabase.rpc('preview_group_by_invite_rpc', {
+      p_raw_token: rawToken,
+    });
+
+    if (error) {
+      // Backwards compatibility if migration 0005 is not applied yet
+      if (
+        error.code === 'PGRST202' ||
+        error.message.toLowerCase().includes('could not find the function')
+      ) {
+        return null;
+      }
+      throw new Error(error.message);
+    }
+
+    const payload = data as Record<string, unknown>;
+    const rawGroup = payload.group as Record<string, unknown>;
+    const rawClaimable = Array.isArray(payload.claimable_members)
+      ? (payload.claimable_members as Record<string, unknown>[])
+      : [];
+
+    return {
+      group: {
+        id: String(rawGroup.id),
+        name: String(rawGroup.name),
+        type: String(rawGroup.type) as InvitePreviewResult['group']['type'],
+        currency: String(rawGroup.currency) as InvitePreviewResult['group']['currency'],
+      },
+      alreadyMember: payload.already_member
+        ? mapRemoteMember(payload.already_member as Record<string, unknown>)
+        : null,
+      claimableMembers: rawClaimable.map((m) => ({
+        id: String(m.id),
+        displayName: String(m.display_name),
+        memberCount: Math.max(1, Number(m.member_count ?? 1)),
+      })),
+    };
+  }
+
   async joinGroupByInvite(
     rawToken: string,
     displayName: string,
     memberId: string,
+    claimMemberId?: string,
   ): Promise<JoinGroupRemoteResult> {
     const supabase = getSupabaseClient();
     if (!supabase) throw new Error('Supabase client not configured.');
 
-    const { data, error } = await supabase.rpc('join_group_by_invite_rpc', {
+    const params: Record<string, unknown> = {
       p_raw_token: rawToken,
       p_display_name: displayName,
       p_member_id: memberId,
-    });
+    };
+    if (claimMemberId) {
+      params.p_claim_member_id = claimMemberId;
+    }
+
+    const { data, error } = await supabase.rpc('join_group_by_invite_rpc', params);
 
     if (error) throw new Error(error.message);
     const payload = data as Record<string, unknown>;

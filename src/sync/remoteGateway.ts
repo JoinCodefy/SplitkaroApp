@@ -53,6 +53,23 @@ export interface JoinGroupRemoteResult {
   member: GroupMemberRecord;
 }
 
+export interface ClaimableMemberCandidate {
+  id: string;
+  displayName: string;
+  memberCount: number;
+}
+
+export interface InvitePreviewResult {
+  group: {
+    id: string;
+    name: string;
+    type: GroupType;
+    currency: CurrencyCode;
+  };
+  alreadyMember: GroupMemberRecord | null;
+  claimableMembers: ClaimableMemberCandidate[];
+}
+
 export interface RemoteSyncGateway {
   isReady(): Promise<boolean>;
 
@@ -88,10 +105,12 @@ export interface RemoteSyncGateway {
     deleted: boolean,
   ): Promise<RpcMutationResult>;
 
+  previewGroupInvite?(rawToken: string): Promise<InvitePreviewResult | null>;
   joinGroupByInvite(
     rawToken: string,
     displayName: string,
     memberId: string,
+    claimMemberId?: string,
   ): Promise<JoinGroupRemoteResult>;
   listMyGroups(): Promise<GroupRecord[]>;
   pullGroupDelta(groupId: string, sinceIso: string): Promise<RemoteGroupDelta>;
