@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ToastOverlay } from '@/components/ToastOverlay';
 import { AppProvider, useApp } from '@/state/AppContext';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -63,10 +64,12 @@ function RootNavigator() {
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style={palette.mode === 'dark' ? 'light' : 'dark'} />
+      <ToastOverlay />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: palette.surface },
           headerTintColor: palette.text,
+          headerTitleStyle: { fontWeight: '800', fontSize: 17 },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: palette.background },
         }}>

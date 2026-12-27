@@ -26,8 +26,15 @@ import { SupabaseRemoteGateway } from '@/sync/SupabaseRemoteGateway';
 import { SyncEngine, type SyncStateSnapshot } from '@/sync/SyncEngine';
 import { DarkPalette, LightPalette, type AppPalette } from '@/theme/tokens';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
+import { triggerHaptic } from '@/utils/haptics';
 
 const PREFS_KEY = 'app_preferences_v1';
+
+export interface ToastMessage {
+  id: string;
+  message: string;
+  tone: 'success' | 'error';
+}
 
 export interface GroupOverviewItem {
   group: GroupRecord;
@@ -49,6 +56,8 @@ interface AppContextValue {
   recentActivity: ActivityLogRecord[];
   syncState: SyncStateSnapshot;
   supabaseConfigured: boolean;
+  toast: ToastMessage | null;
+  showToast: (message: string, tone?: 'success' | 'error') => void;
 
   refreshAll: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -116,6 +125,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [groups, setGroups] = useState<GroupOverviewItem[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityLogRecord[]>([]);
   const [syncState, setSyncState] = useState<SyncStateSnapshot>(() => syncEngine.getState());
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    if (tone === 'success') {
+      triggerHaptic('success');
+    }
+    const id = generateUuid();
+    setToast({ id, message, tone });
+    toastTimerRef.current = setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+    }, 2600);
+  }, []);
 
   useEffect(() => {
     identityUserIdRef.current = identity?.userId ?? null;
@@ -616,6 +641,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recentActivity,
       syncState,
       supabaseConfigured: isSupabaseConfigured(),
+      toast,
+      showToast,
       refreshAll,
       syncNow,
       clearConflicts,
@@ -647,6 +674,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       groups,
       recentActivity,
       syncState,
+      toast,
+      showToast,
       refreshAll,
       syncNow,
       clearConflicts,

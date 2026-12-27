@@ -1,8 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Button, Card, InputField, ScreenContainer } from '@/components/ui/Primitives';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Button,
+  Card,
+  InputField,
+  ScalePressable,
+  ScreenContainer,
+} from '@/components/ui/Primitives';
 import { GROUP_TYPE_META } from '@/domain/categories';
 import { CURRENCY_LIST } from '@/domain/money';
 import type { CurrencyCode, GroupType } from '@/domain/types';
@@ -12,7 +18,7 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 
 export default function CreateGroupScreen() {
   const router = useRouter();
-  const { palette, t, createGroup, syncState } = useApp();
+  const { palette, t, createGroup, syncState, showToast } = useApp();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<GroupType>('friends');
@@ -59,6 +65,7 @@ export default function CreateGroupScreen() {
         allowMemberEditAll: parsed.data.allowMemberEditAll,
         friendNames: extraFriends,
       });
+      showToast(`Created "${group.name}"`);
       router.replace(`/group/${group.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.common.error);
@@ -84,7 +91,7 @@ export default function CreateGroupScreen() {
           <Card
             palette={palette}
             style={{ backgroundColor: palette.negativeSoft, borderColor: palette.negative }}>
-            <Text style={{ color: palette.negative, fontSize: 13, fontWeight: '600' }}>
+            <Text style={{ color: palette.negative, fontSize: 13, fontWeight: '700' }}>
               {error}
             </Text>
           </Card>
@@ -108,7 +115,7 @@ export default function CreateGroupScreen() {
               const meta = GROUP_TYPE_META[gt];
               const active = type === gt;
               return (
-                <Pressable
+                <ScalePressable
                   key={gt}
                   onPress={() => setType(gt)}
                   style={[
@@ -118,20 +125,26 @@ export default function CreateGroupScreen() {
                       borderColor: active ? palette.primary : palette.border,
                     },
                   ]}>
-                  <Ionicons
-                    name={meta.icon as keyof typeof Ionicons.glyphMap}
-                    size={18}
-                    color={active ? palette.primary : palette.textSecondary}
-                  />
+                  <View
+                    style={[
+                      styles.typeMiniCircle,
+                      { backgroundColor: palette.mode === 'dark' ? meta.bgDark : meta.bgLight },
+                    ]}>
+                    <Ionicons
+                      name={meta.icon as keyof typeof Ionicons.glyphMap}
+                      size={15}
+                      color={meta.color}
+                    />
+                  </View>
                   <Text
                     style={{
                       color: active ? palette.primary : palette.text,
-                      fontWeight: active ? '700' : '500',
+                      fontWeight: active ? '800' : '600',
                       fontSize: 13,
                     }}>
                     {t.groupTypes[gt]}
                   </Text>
-                </Pressable>
+                </ScalePressable>
               );
             })}
           </View>
@@ -143,7 +156,7 @@ export default function CreateGroupScreen() {
             {CURRENCY_LIST.map((cur) => {
               const active = currency === cur.code;
               return (
-                <Pressable
+                <ScalePressable
                   key={cur.code}
                   onPress={() => setCurrency(cur.code)}
                   style={[
@@ -161,7 +174,7 @@ export default function CreateGroupScreen() {
                     }}>
                     {cur.symbol} {cur.code}
                   </Text>
-                </Pressable>
+                </ScalePressable>
               );
             })}
           </View>
@@ -198,25 +211,25 @@ export default function CreateGroupScreen() {
           {friendNames.length > 0 ? (
             <View style={styles.friendsList}>
               {friendNames.map((fn) => (
-                <Pressable
+                <ScalePressable
                   key={fn}
                   onPress={() => setFriendNames((prev) => prev.filter((x) => x !== fn))}
                   style={[
                     styles.friendTag,
                     { backgroundColor: palette.primarySoft, borderColor: palette.primary },
                   ]}>
-                  <Text style={{ color: palette.primary, fontWeight: '600', fontSize: 13 }}>
+                  <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
                     {fn}
                   </Text>
                   <Ionicons name="close-circle" size={16} color={palette.primary} />
-                </Pressable>
+                </ScalePressable>
               ))}
             </View>
           ) : null}
 
           <View style={styles.permissionRow}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
+              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
                 {t.createGroup.allowMemberEditAll}
               </Text>
               <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
@@ -246,7 +259,7 @@ export default function CreateGroupScreen() {
 const styles = StyleSheet.create({
   label: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 8,
   },
   grid: {
@@ -257,16 +270,23 @@ const styles = StyleSheet.create({
   typeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: AppRadius.md,
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: AppRadius.full,
     borderWidth: 1,
   },
+  typeMiniCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   currencyChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 9,
-    borderRadius: AppRadius.md,
+    borderRadius: AppRadius.full,
     borderWidth: 1,
   },
   addRow: {
@@ -276,7 +296,7 @@ const styles = StyleSheet.create({
   },
   friendInput: {
     flex: 1,
-    height: 46,
+    height: 48,
     borderWidth: 1,
     borderRadius: AppRadius.md,
     paddingHorizontal: 12,
@@ -292,8 +312,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: AppRadius.full,
     borderWidth: 1,
   },

@@ -5,10 +5,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import {
+  Avatar,
+  AvatarStack,
   Badge,
-  Button,
   Card,
   EmptyState,
+  FloatingActionPill,
+  GradientHeroCard,
+  ScalePressable,
   ScreenContainer,
   SectionHeader,
 } from '@/components/ui/Primitives';
@@ -28,16 +32,31 @@ export default function HomeDashboardScreen() {
     syncState,
     clearConflicts,
     setLanguage,
+    showToast,
   } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const netByCurrency = useMemo(() => {
+  const { netByCurrency, owedToMePrimary, iOwePrimary, primaryCurrency } = useMemo(() => {
     const totals = new Map<CurrencyCode, number>();
+    let owedToMe = 0;
+    let iOwe = 0;
+    const primaryCur: CurrencyCode = groups[0]?.group.currency ?? 'INR';
+
     for (const item of groups) {
       const cur = totals.get(item.group.currency) ?? 0;
       totals.set(item.group.currency, cur + item.myNetBalanceMinor);
+
+      if (item.group.currency === primaryCur) {
+        if (item.myNetBalanceMinor > 0) owedToMe += item.myNetBalanceMinor;
+        if (item.myNetBalanceMinor < 0) iOwe += Math.abs(item.myNetBalanceMinor);
+      }
     }
-    return Array.from(totals.entries());
+    return {
+      netByCurrency: Array.from(totals.entries()),
+      owedToMePrimary: owedToMe,
+      iOwePrimary: iOwe,
+      primaryCurrency: primaryCur,
+    };
   }, [groups]);
 
   const filteredGroups = useMemo(() => {
@@ -51,53 +70,122 @@ export default function HomeDashboardScreen() {
   }, [groups, searchQuery]);
 
   const totalPending = syncState.pendingCount + syncState.failedCount;
+  const displayGreeting = preferences.displayName.trim()
+    ? `${preferences.language === 'hi' ? 'नमस्ते' : 'Hey'}, ${preferences.displayName.trim()}`
+    : t.home.title;
+
+  const handleQuickExpense = () => {
+    if (groups.length === 0) {
+      router.push('/group/create');
+      return;
+    }
+    router.push(`/group/${groups[0].group.id}/expense/add`);
+  };
+
+  const quickActions: {
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    color: string;
+    bg: string;
+    onPress: () => void;
+  }[] = [
+    {
+      label: t.home.createGroup,
+      icon: 'add-circle',
+      color: '#059669',
+      bg: palette.mode === 'dark' ? '#064E3B' : '#DCFCE7',
+      onPress: () => router.push('/group/create'),
+    },
+    {
+      label: t.groupDetail.addExpense,
+      icon: 'flash',
+      color: '#D97706',
+      bg: palette.mode === 'dark' ? '#451A03' : '#FEF3C7',
+      onPress: handleQuickExpense,
+    },
+    {
+      label: t.home.joinGroup,
+      icon: 'qr-code',
+      color: '#0284C7',
+      bg: palette.mode === 'dark' ? '#0C4A6E' : '#E0F2FE',
+      onPress: () => router.push('/join'),
+    },
+    {
+      label: t.backup.title.split(' ')[0],
+      icon: 'shield-checkmark',
+      color: '#7C3AED',
+      bg: palette.mode === 'dark' ? '#2E1065' : '#EDE9FE',
+      onPress: () => router.push('/backup'),
+    },
+  ];
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
-      <ScreenContainer palette={palette}>
+      <ScreenContainer
+        palette={palette}
+        floatingAction={
+          groups.length > 0 ? (
+            <FloatingActionPill
+              palette={palette}
+              title={t.groupDetail.addExpense}
+              icon="add"
+              onPress={handleQuickExpense}
+            />
+          ) : undefined
+        }>
         <View style={styles.topHeader}>
-          <View>
-            <Text style={[styles.brandTitle, { color: palette.text }]}>{t.home.title}</Text>
-            <Text style={[styles.brandSubtitle, { color: palette.textSecondary }]}>
-              {preferences.displayName
-                ? `${preferences.displayName} · ${t.common.guest}`
-                : t.tagline}
-            </Text>
+          <View style={styles.brandRow}>
+            <Avatar
+              name={preferences.displayName || 'SplitKaro'}
+              palette={palette}
+              size={42}
+              highlighted
+            />
+            <View>
+              <Text style={[styles.brandTitle, { color: palette.text }]}>{displayGreeting}</Text>
+              <Text style={[styles.brandSubtitle, { color: palette.textSecondary }]}>
+                {t.tagline}
+              </Text>
+            </View>
           </View>
           <View style={styles.headerRight}>
-            <Pressable
-              onPress={() => void setLanguage(preferences.language === 'en' ? 'hi' : 'en')}
+            <ScalePressable
+              onPress={() => {
+                const next = preferences.language === 'en' ? 'hi' : 'en';
+                void setLanguage(next);
+                showToast(next === 'hi' ? 'भाषा: हिन्दी' : 'Language: English');
+              }}
               style={[
                 styles.langChip,
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}>
-              <Text style={{ color: palette.text, fontWeight: '700', fontSize: 12 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 12 }}>
                 {preferences.language === 'en' ? 'हिंदी' : 'EN'}
               </Text>
-            </Pressable>
-            <SyncStatusPill />
+            </ScalePressable>
+            <SyncStatusPill compact />
           </View>
         </View>
 
         {!preferences.displayName ? (
           <Card
             palette={palette}
+            onPress={() => router.push('/(tabs)/settings')}
             style={{
               backgroundColor: palette.primarySoft,
               borderColor: palette.primary,
               marginBottom: AppSpacing.md,
+              paddingVertical: AppSpacing.md,
             }}>
             <View style={styles.bannerRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: palette.text, fontWeight: '600', fontSize: 13 }}>
-                  {t.home.setDisplayNameBanner}
-                </Text>
-              </View>
-              <Button
-                palette={palette}
-                title={t.home.setNameCta}
-                onPress={() => router.push('/(tabs)/settings')}
-                style={{ minHeight: 36, paddingHorizontal: 12 }}
+              <Ionicons name="sparkles" size={18} color={palette.primary} />
+              <Text style={{ flex: 1, color: palette.text, fontWeight: '600', fontSize: 13 }}>
+                {t.home.setDisplayNameBanner}
+              </Text>
+              <Badge
+                label={t.home.setNameCta}
+                color={palette.primaryText}
+                backgroundColor={palette.primary}
               />
             </View>
           </Card>
@@ -124,38 +212,63 @@ export default function HomeDashboardScreen() {
           </Card>
         ) : null}
 
-        <Card
-          palette={palette}
-          style={{
-            backgroundColor: palette.primary,
-            borderColor: palette.primaryDark,
-            marginBottom: AppSpacing.md,
-          }}>
-          <Text style={styles.heroLabel}>{t.home.netBalance}</Text>
+        <GradientHeroCard palette={palette} style={{ marginBottom: AppSpacing.lg }}>
+          <View style={styles.heroHeaderRow}>
+            <Text style={styles.heroLabel}>{t.home.netBalance}</Text>
+            <View style={styles.liveDotBadge}>
+              <View
+                style={[
+                  styles.liveDot,
+                  { backgroundColor: syncState.isOnline ? '#6EE7B7' : '#FCD34D' },
+                ]}
+              />
+              <Text style={styles.liveDotText}>
+                {syncState.isOnline ? t.common.online : t.common.offline}
+              </Text>
+            </View>
+          </View>
+
           {netByCurrency.length === 0 ? (
             <Text style={styles.heroAmount}>{formatMoney(0, 'INR')}</Text>
           ) : (
-            <View style={{ gap: 4 }}>
+            <View style={{ gap: 6 }}>
               {netByCurrency.map(([currency, amount]) => (
                 <View key={currency} style={styles.heroCurrencyRow}>
                   <Text style={styles.heroAmount}>
+                    {amount > 0 ? '+' : amount < 0 ? '-' : ''}
                     {formatMoney(Math.abs(amount), currency)}
                   </Text>
-                  <Badge
-                    label={
-                      amount > 0
+                  <View style={styles.heroPillBadge}>
+                    <Text style={styles.heroPillText}>
+                      {amount > 0
                         ? t.home.youAreOwed
                         : amount < 0
                           ? t.home.youOwe
-                          : t.common.settledUp
-                    }
-                    color={amount < 0 ? '#FEE2E2' : '#ECFDF5'}
-                    backgroundColor="rgba(0,0,0,0.22)"
-                  />
+                          : t.common.settledUp}
+                    </Text>
+                  </View>
                 </View>
               ))}
             </View>
           )}
+
+          {groups.length > 0 ? (
+            <View style={styles.heroSplitGrid}>
+              <View style={styles.heroStatTile}>
+                <Text style={styles.heroStatLabel}>{t.home.youAreOwed}</Text>
+                <Text style={styles.heroStatValue}>
+                  +{formatMoney(owedToMePrimary, primaryCurrency)}
+                </Text>
+              </View>
+              <View style={styles.heroStatTile}>
+                <Text style={styles.heroStatLabel}>{t.home.youOwe}</Text>
+                <Text style={styles.heroStatValue}>
+                  -{formatMoney(iOwePrimary, primaryCurrency)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           <View style={styles.heroMetaRow}>
             <Text style={styles.heroMetaText}>
               {syncState.lastSyncedAt
@@ -168,24 +281,25 @@ export default function HomeDashboardScreen() {
               </Text>
             ) : null}
           </View>
-        </Card>
+        </GradientHeroCard>
 
-        <View style={styles.actionRow}>
-          <Button
-            palette={palette}
-            title={t.home.createGroup}
-            icon="add-circle-outline"
-            onPress={() => router.push('/group/create')}
-            style={{ flex: 1 }}
-          />
-          <Button
-            palette={palette}
-            title={t.home.joinGroup}
-            icon="qr-code-outline"
-            variant="secondary"
-            onPress={() => router.push('/join')}
-            style={{ flex: 1 }}
-          />
+        <View style={styles.quickGrid}>
+          {quickActions.map((act) => (
+            <ScalePressable
+              key={act.label}
+              onPress={act.onPress}
+              style={[
+                styles.quickTile,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}>
+              <View style={[styles.quickIconCircle, { backgroundColor: act.bg }]}>
+                <Ionicons name={act.icon} size={20} color={act.color} />
+              </View>
+              <Text style={[styles.quickTileLabel, { color: palette.text }]} numberOfLines={1}>
+                {act.label}
+              </Text>
+            </ScalePressable>
+          ))}
         </View>
 
         {groups.length > 0 ? (
@@ -202,20 +316,25 @@ export default function HomeDashboardScreen() {
               placeholderTextColor={palette.textMuted}
               style={[styles.searchInput, { color: palette.text }]}
             />
+            {searchQuery.length > 0 ? (
+              <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
         <SectionHeader
           title={t.home.yourGroups}
-          actionLabel={groups.length > 0 ? t.backup.title : undefined}
-          onAction={groups.length > 0 ? () => router.push('/backup') : undefined}
+          actionLabel={groups.length > 0 ? `+ ${t.home.createGroup}` : undefined}
+          onAction={groups.length > 0 ? () => router.push('/group/create') : undefined}
           palette={palette}
         />
 
         {filteredGroups.length === 0 ? (
           <EmptyState
             palette={palette}
-            icon="people-outline"
+            icon="sparkles-outline"
             title={t.home.emptyTitle}
             subtitle={t.home.emptySubtitle}
             actionTitle={t.home.createGroup}
@@ -226,14 +345,18 @@ export default function HomeDashboardScreen() {
             {filteredGroups.map((item) => {
               const typeMeta = GROUP_TYPE_META[item.group.type];
               const net = item.myNetBalanceMinor;
-              const statusColor =
-                net > 0 ? palette.positive : net < 0 ? palette.negative : palette.textMuted;
-              const statusLabel =
-                net > 0
-                  ? `${t.home.youAreOwed} ${formatMoney(net, item.group.currency)}`
-                  : net < 0
-                    ? `${t.home.youOwe} ${formatMoney(Math.abs(net), item.group.currency)}`
-                    : t.common.settledUp;
+              const isPos = net > 0;
+              const isNeg = net < 0;
+              const statusColor = isPos
+                ? palette.positive
+                : isNeg
+                  ? palette.negative
+                  : palette.textMuted;
+              const statusBg = isPos
+                ? palette.positiveSoft
+                : isNeg
+                  ? palette.negativeSoft
+                  : palette.surfaceMuted;
 
               return (
                 <Card
@@ -241,21 +364,24 @@ export default function HomeDashboardScreen() {
                   palette={palette}
                   accessibilityLabel={item.group.name}
                   onPress={() => router.push(`/group/${item.group.id}`)}>
-                  <View style={styles.groupRow}>
+                  <View style={styles.groupTopRow}>
                     <View
                       style={[
                         styles.groupIcon,
-                        { backgroundColor: palette.primarySoft },
+                        {
+                          backgroundColor:
+                            palette.mode === 'dark' ? typeMeta.bgDark : typeMeta.bgLight,
+                        },
                       ]}>
                       <Ionicons
                         name={typeMeta.icon as keyof typeof Ionicons.glyphMap}
-                        size={22}
-                        color={palette.primary}
+                        size={23}
+                        color={typeMeta.color}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <View style={styles.groupTitleRow}>
-                        <Text style={[styles.groupName, { color: palette.text }]}>
+                      <View style={styles.groupTitleLine}>
+                        <Text style={[styles.groupName, { color: palette.text }]} numberOfLines={1}>
                           {item.group.name}
                         </Text>
                         <Badge
@@ -265,20 +391,37 @@ export default function HomeDashboardScreen() {
                         />
                       </View>
                       <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
-                        {t.groupTypes[item.group.type]} · {item.members.length} {t.home.membersCount} ·{' '}
-                        {item.expenseCount} {t.home.expensesCount}
-                      </Text>
-                      <Text
-                        style={{
-                          color: statusColor,
-                          fontSize: 14,
-                          fontWeight: '700',
-                          marginTop: 6,
-                        }}>
-                        {statusLabel}
+                        {t.groupTypes[item.group.type]} · {item.expenseCount}{' '}
+                        {t.home.expensesCount} · Total{' '}
+                        {formatMoney(
+                          item.balanceReport.totalGroupExpensesMinor,
+                          item.group.currency,
+                          { omitZeroDecimals: true },
+                        )}
                       </Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+                  </View>
+
+                  <View style={[styles.groupFooter, { borderTopColor: palette.border }]}>
+                    <View style={styles.membersStackRow}>
+                      <AvatarStack
+                        names={item.members.map((m) => m.displayName)}
+                        palette={palette}
+                        size={26}
+                      />
+                      <Text style={{ color: palette.textMuted, fontSize: 12, fontWeight: '600' }}>
+                        {item.members.length} {t.home.membersCount}
+                      </Text>
+                    </View>
+                    <View style={[styles.netPill, { backgroundColor: statusBg }]}>
+                      <Text style={[styles.netPillText, { color: statusColor }]}>
+                        {isPos
+                          ? `+${formatMoney(net, item.group.currency, { omitZeroDecimals: true })}`
+                          : isNeg
+                            ? `-${formatMoney(Math.abs(net), item.group.currency, { omitZeroDecimals: true })}`
+                            : `✓ ${t.common.settledUp}`}
+                      </Text>
+                    </View>
                   </View>
                 </Card>
               );
@@ -298,14 +441,20 @@ const styles = StyleSheet.create({
     marginBottom: AppSpacing.md,
     gap: AppSpacing.sm,
   },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: AppSpacing.md,
+    flex: 1,
+  },
   brandTitle: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   brandSubtitle: {
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 12,
+    marginTop: 1,
   },
   headerRight: {
     flexDirection: 'row',
@@ -315,19 +464,45 @@ const styles = StyleSheet.create({
   langChip: {
     borderWidth: 1,
     borderRadius: AppRadius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
   bannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: AppSpacing.sm,
   },
+  heroHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
   heroLabel: {
-    color: 'rgba(255,255,255,0.86)',
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 4,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  liveDotBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: AppRadius.full,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  liveDotText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
   },
   heroCurrencyRow: {
     flexDirection: 'row',
@@ -337,25 +512,82 @@ const styles = StyleSheet.create({
   },
   heroAmount: {
     color: '#FFFFFF',
-    fontSize: 28,
+    fontSize: 34,
     fontWeight: '800',
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
+  },
+  heroPillBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: AppRadius.full,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  heroPillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  heroSplitGrid: {
+    flexDirection: 'row',
+    gap: AppSpacing.sm,
+    marginTop: AppSpacing.md,
+  },
+  heroStatTile: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: AppRadius.md,
+    paddingHorizontal: AppSpacing.md,
+    paddingVertical: 10,
+  },
+  heroStatLabel: {
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  heroStatValue: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
   heroMetaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
-    marginTop: 10,
+    marginTop: AppSpacing.md,
   },
   heroMetaText: {
-    color: 'rgba(255,255,255,0.82)',
+    color: 'rgba(255,255,255,0.78)',
     fontSize: 11,
     fontWeight: '500',
   },
-  actionRow: {
+  quickGrid: {
     flexDirection: 'row',
-    gap: AppSpacing.md,
+    gap: AppSpacing.sm,
     marginBottom: AppSpacing.md,
+  },
+  quickTile: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: AppRadius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    gap: 6,
+  },
+  quickIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickTileLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   searchBox: {
     flexDirection: 'row',
@@ -363,35 +595,58 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: AppRadius.md,
     paddingHorizontal: AppSpacing.md,
-    height: 44,
+    height: 46,
     gap: 8,
-    marginBottom: AppSpacing.sm,
+    marginBottom: AppSpacing.xs,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
   },
-  groupRow: {
+  groupTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: AppSpacing.md,
   },
   groupIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  groupTitleRow: {
+  groupTitleLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   groupName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
     flex: 1,
+  },
+  groupFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: AppSpacing.md,
+    paddingTop: AppSpacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  membersStackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  netPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: AppRadius.full,
+  },
+  netPillText: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
 });

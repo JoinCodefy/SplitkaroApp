@@ -1,8 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Button, Card, EmptyState, InputField, ScreenContainer } from '@/components/ui/Primitives';
+import { StyleSheet, Text, View } from 'react-native';
+import {
+  Avatar,
+  Button,
+  Card,
+  EmptyState,
+  InputField,
+  ScalePressable,
+  ScreenContainer,
+} from '@/components/ui/Primitives';
 import { formatMoney, minorToInputString, parseMoneyToMinor } from '@/domain/money';
 import { calculateGroupBalances, type SuggestedSettlement } from '@/domain/settlement';
 import type { GroupSnapshot, SettlementRecord } from '@/domain/types';
@@ -12,7 +20,7 @@ import { generateUuid } from '@/utils/crypto';
 
 export default function SettlementScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, identity, saveSettlement, deleteSettlement } = useApp();
+  const { repo, palette, t, identity, saveSettlement, deleteSettlement, showToast } = useApp();
 
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [fromMemberId, setFromMemberId] = useState('');
@@ -58,6 +66,34 @@ export default function SettlementScreen() {
     setError(null);
   };
 
+  const handleQuickPaySuggestion = async (s: SuggestedSettlement) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const now = new Date().toISOString();
+      const record: SettlementRecord = {
+        id: generateUuid(),
+        groupId: group.id,
+        fromMemberId: s.fromMemberId,
+        toMemberId: s.toMemberId,
+        amountMinor: s.amountMinor,
+        currency: group.currency,
+        settledAt: now,
+        notes: 'Quick settle',
+        createdByUserId: identity?.userId ?? generateUuid(),
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await saveSettlement(record, true);
+      showToast(`${s.fromDisplayName} → ${s.toDisplayName} settled!`);
+      await loadData();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleRecord = async () => {
     setError(null);
     if (!fromMemberId || !toMemberId || fromMemberId === toMemberId) {
@@ -92,6 +128,7 @@ export default function SettlementScreen() {
       await saveSettlement(record, true);
       setAmountInput('');
       setNotes('');
+      showToast('Settlement recorded!');
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : t.common.error);
@@ -104,6 +141,7 @@ export default function SettlementScreen() {
     setSaving(true);
     try {
       await deleteSettlement(settlementId, group.id);
+      showToast('Settlement removed');
       await loadData();
     } finally {
       setSaving(false);
@@ -115,10 +153,17 @@ export default function SettlementScreen() {
       <View style={{ gap: AppSpacing.md }}>
         <Card
           palette={palette}
-          style={{ backgroundColor: palette.primarySoft, borderColor: palette.primary }}>
-          <Text style={{ color: palette.primaryDark, fontSize: 12, fontWeight: '600' }}>
-            {t.settlements.neverMutatesHint}
-          </Text>
+          style={{
+            backgroundColor: palette.primarySoft,
+            borderColor: palette.primary,
+            paddingVertical: AppSpacing.md,
+          }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={palette.primary} />
+            <Text style={{ color: palette.primaryDark, fontSize: 12, fontWeight: '700', flex: 1 }}>
+              {t.settlements.neverMutatesHint}
+            </Text>
+          </View>
         </Card>
 
         <Card palette={palette}>
@@ -126,30 +171,63 @@ export default function SettlementScreen() {
             {t.settlements.suggestedTitle}
           </Text>
           {report.suggestedSettlements.length === 0 ? (
-            <Text style={{ color: palette.positive, fontWeight: '700', fontSize: 14 }}>
-              ✓ {t.settlements.allSettled}
-            </Text>
+            <View style={styles.settledCelebrate}>
+              <View style={[styles.celebrateCircle, { backgroundColor: palette.positiveSoft }]}>
+                <Ionicons name="checkmark-done" size={28} color={palette.positive} />
+              </View>
+              <Text style={{ color: palette.positive, fontWeight: '800', fontSize: 16 }}>
+                {t.settlements.allSettled}
+              </Text>
+            </View>
           ) : (
-            <View style={{ gap: AppSpacing.sm }}>
+            <View style={{ gap: AppSpacing.md }}>
               {report.suggestedSettlements.map((s, idx) => (
                 <View
                   key={`${s.fromMemberId}-${s.toMemberId}-${idx}`}
-                  style={[styles.suggestionRow, { borderColor: palette.border }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
-                      {s.fromDisplayName} → {s.toDisplayName}
-                    </Text>
-                    <Text style={{ color: palette.primary, fontWeight: '800', fontSize: 16 }}>
-                      {formatMoney(s.amountMinor, s.currency)}
-                    </Text>
+                  style={[
+                    styles.transferCard,
+                    { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                  ]}>
+                  <View style={styles.transferFlowRow}>
+                    <View style={styles.transferParty}>
+                      <Avatar name={s.fromDisplayName} palette={palette} size={36} />
+                      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+                        {s.fromDisplayName}
+                      </Text>
+                    </View>
+
+                    <View style={styles.transferArrowWrap}>
+                      <Text style={{ color: palette.primary, fontWeight: '800', fontSize: 15 }}>
+                        {formatMoney(s.amountMinor, s.currency, { omitZeroDecimals: true })}
+                      </Text>
+                      <Ionicons name="arrow-forward" size={16} color={palette.primary} />
+                    </View>
+
+                    <View style={[styles.transferParty, { alignItems: 'flex-end' }]}>
+                      <Avatar name={s.toDisplayName} palette={palette} size={36} />
+                      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+                        {s.toDisplayName}
+                      </Text>
+                    </View>
                   </View>
-                  <Button
-                    palette={palette}
-                    title={t.settlements.recordButton}
-                    variant="secondary"
-                    onPress={() => handlePrefill(s)}
-                    style={{ minHeight: 38, paddingHorizontal: 12 }}
-                  />
+
+                  <View style={styles.transferActions}>
+                    <Button
+                      palette={palette}
+                      title="Edit Amount"
+                      variant="outline"
+                      onPress={() => handlePrefill(s)}
+                      style={{ flex: 1, minHeight: 40 }}
+                    />
+                    <Button
+                      palette={palette}
+                      title={t.settlements.recordButton}
+                      icon="checkmark-circle-outline"
+                      loading={saving}
+                      onPress={() => void handleQuickPaySuggestion(s)}
+                      style={{ flex: 1, minHeight: 40 }}
+                    />
+                  </View>
                 </View>
               ))}
             </View>
@@ -175,7 +253,7 @@ export default function SettlementScreen() {
               {members.map((m) => {
                 const selected = fromMemberId === m.id;
                 return (
-                  <Pressable
+                  <ScalePressable
                     key={m.id}
                     onPress={() => setFromMemberId(m.id)}
                     style={[
@@ -188,12 +266,12 @@ export default function SettlementScreen() {
                     <Text
                       style={{
                         color: selected ? palette.primaryText : palette.text,
-                        fontWeight: '600',
+                        fontWeight: '700',
                         fontSize: 13,
                       }}>
                       {m.displayName}
                     </Text>
-                  </Pressable>
+                  </ScalePressable>
                 );
               })}
             </View>
@@ -206,7 +284,7 @@ export default function SettlementScreen() {
               {members.map((m) => {
                 const selected = toMemberId === m.id;
                 return (
-                  <Pressable
+                  <ScalePressable
                     key={m.id}
                     onPress={() => setToMemberId(m.id)}
                     style={[
@@ -219,12 +297,12 @@ export default function SettlementScreen() {
                     <Text
                       style={{
                         color: selected ? palette.primaryText : palette.text,
-                        fontWeight: '600',
+                        fontWeight: '700',
                         fontSize: 13,
                       }}>
                       {m.displayName}
                     </Text>
-                  </Pressable>
+                  </ScalePressable>
                 );
               })}
             </View>
@@ -271,7 +349,7 @@ export default function SettlementScreen() {
                   style={[styles.historyRow, { borderBottomColor: palette.border }]}>
                   <Avatar name={memberName(st.fromMemberId)} palette={palette} size={34} />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
+                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
                       {memberName(st.fromMemberId)} → {memberName(st.toMemberId)}
                     </Text>
                     <Text style={{ color: palette.textMuted, fontSize: 12 }}>
@@ -282,9 +360,9 @@ export default function SettlementScreen() {
                   <Text style={{ color: palette.positive, fontWeight: '800', fontSize: 14 }}>
                     {formatMoney(st.amountMinor, st.currency)}
                   </Text>
-                  <Pressable onPress={() => void handleDeleteSettlement(st.id)} hitSlop={8}>
+                  <ScalePressable onPress={() => void handleDeleteSettlement(st.id)}>
                     <Ionicons name="trash-outline" size={18} color={palette.negative} />
-                  </Pressable>
+                  </ScalePressable>
                 </View>
               ))}
             </View>
@@ -298,7 +376,7 @@ export default function SettlementScreen() {
 const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     marginBottom: AppSpacing.sm,
   },
   subLabel: {
@@ -306,12 +384,42 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 6,
   },
-  suggestionRow: {
+  settledCelebrate: {
+    alignItems: 'center',
+    paddingVertical: AppSpacing.lg,
+    gap: 10,
+  },
+  celebrateCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  transferCard: {
+    borderRadius: AppRadius.md,
+    borderWidth: 1,
+    padding: AppSpacing.md,
+    gap: AppSpacing.md,
+  },
+  transferFlowRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  transferParty: {
+    flex: 1,
+    gap: 4,
+  },
+  transferArrowWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  transferActions: {
+    flexDirection: 'row',
+    gap: 8,
   },
   pillRow: {
     flexDirection: 'row',
@@ -319,7 +427,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: AppRadius.full,
     borderWidth: 1,

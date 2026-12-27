@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useCallback, useLayoutEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import {
   Avatar,
@@ -9,15 +9,30 @@ import {
   Button,
   Card,
   EmptyState,
+  FloatingActionPill,
+  GradientHeroCard,
+  ScalePressable,
   ScreenContainer,
-  SectionHeader,
+  SegmentedControl,
 } from '@/components/ui/Primitives';
 import { EXPENSE_CATEGORY_META } from '@/domain/categories';
 import { formatMoney } from '@/domain/money';
 import { calculateGroupBalances } from '@/domain/settlement';
-import type { GroupSnapshot } from '@/domain/types';
+import type { ExpenseBundle, GroupSnapshot } from '@/domain/types';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
+
+function formatFriendlyDateLabel(isoDate: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  if (isoDate === today) return 'Today';
+  if (isoDate === yesterday) return 'Yesterday';
+  return new Date(`${isoDate}T00:00:00`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export default function GroupDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,6 +41,7 @@ export default function GroupDetailsScreen() {
   const { repo, palette, t, identity } = useApp();
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
 
   const loadSnapshot = useCallback(async () => {
     if (!id) return;
@@ -48,6 +64,18 @@ export default function GroupDetailsScreen() {
       });
     }
   }, [navigation, snapshot?.group.name]);
+
+  const groupedExpenses = useMemo(() => {
+    if (!snapshot) return [];
+    const map = new Map<string, ExpenseBundle[]>();
+    for (const bundle of snapshot.expenses) {
+      const dateKey = bundle.expense.expenseDate;
+      const list = map.get(dateKey) ?? [];
+      list.push(bundle);
+      map.set(dateKey, list);
+    }
+    return Array.from(map.entries());
+  }, [snapshot]);
 
   if (loading || !snapshot) {
     return (
@@ -72,6 +100,11 @@ export default function GroupDetailsScreen() {
     ? report.memberBalances.find((b) => b.memberId === myMember.id)?.netBalanceMinor ?? 0
     : 0;
 
+  const maxAbsBalance = Math.max(
+    1,
+    ...report.memberBalances.map((b) => Math.abs(b.netBalanceMinor)),
+  );
+
   const memberName = (memberId: string) =>
     members.find((m) => m.id === memberId)?.displayName ?? 'Member';
 
@@ -90,70 +123,82 @@ export default function GroupDetailsScreen() {
   return (
     <ScreenContainer
       palette={palette}
-      footer={
-        <Button
+      floatingAction={
+        <FloatingActionPill
           palette={palette}
           title={t.groupDetail.addExpense}
-          icon="add-circle-outline"
+          icon="add"
           onPress={() => router.push(`/group/${group.id}/expense/add`)}
         />
       }>
-      <Card
-        palette={palette}
-        style={{
-          backgroundColor: palette.primary,
-          borderColor: palette.primaryDark,
-          marginBottom: AppSpacing.md,
-        }}>
+      <GradientHeroCard palette={palette} style={{ marginBottom: AppSpacing.md }}>
         <View style={styles.heroTopRow}>
           <View>
             <Text style={styles.heroLabel}>{t.groupDetail.totalSpend}</Text>
             <Text style={styles.heroAmount}>
-              {formatMoney(report.totalGroupExpensesMinor, group.currency)}
+              {formatMoney(report.totalGroupExpensesMinor, group.currency, {
+                omitZeroDecimals: true,
+              })}
             </Text>
           </View>
           <Badge
             label={`${t.groupTypes[group.type]} · ${group.currency}`}
             color="#FFFFFF"
-            backgroundColor="rgba(0,0,0,0.22)"
+            backgroundColor="rgba(255,255,255,0.18)"
           />
         </View>
-        <View style={styles.heroNetBar}>
-          <Text style={styles.heroNetText}>
-            {myBalance > 0
-              ? `${t.home.youAreOwed} ${formatMoney(myBalance, group.currency)}`
-              : myBalance < 0
-                ? `${t.home.youOwe} ${formatMoney(Math.abs(myBalance), group.currency)}`
-                : t.common.settledUp}
-          </Text>
-        </View>
-      </Card>
 
-      <View style={styles.quickActionGrid}>
+        <View style={styles.heroNetBar}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroNetLabel}>{t.home.netBalance}</Text>
+            <Text style={styles.heroNetText}>
+              {myBalance > 0
+                ? `${t.home.youAreOwed} ${formatMoney(myBalance, group.currency)}`
+                : myBalance < 0
+                  ? `${t.home.youOwe} ${formatMoney(Math.abs(myBalance), group.currency)}`
+                  : `✓ ${t.common.settledUp}`}
+            </Text>
+          </View>
+          <ScalePressable
+            onPress={() => router.push(`/group/${group.id}/settle`)}
+            style={styles.heroSettleBtn}>
+            <Ionicons name="swap-horizontal" size={16} color="#065F46" />
+            <Text style={styles.heroSettleText}>{t.groupDetail.settleUp}</Text>
+          </ScalePressable>
+        </View>
+      </GradientHeroCard>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickScrollRow}>
         {quickActions.map((act) => (
-          <Pressable
+          <ScalePressable
             key={act.route}
             onPress={() => router.push(act.route as never)}
             style={[
-              styles.quickActionBtn,
+              styles.quickActionPill,
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}>
-            <Ionicons name={act.icon} size={20} color={palette.primary} />
-            <Text style={[styles.quickActionText, { color: palette.text }]} numberOfLines={1}>
-              {act.label}
-            </Text>
-          </Pressable>
+            <Ionicons name={act.icon} size={16} color={palette.primary} />
+            <Text style={[styles.quickActionText, { color: palette.text }]}>{act.label}</Text>
+          </ScalePressable>
         ))}
+      </ScrollView>
+
+      <View style={{ marginBottom: AppSpacing.md }}>
+        <SegmentedControl
+          palette={palette}
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { id: 'expenses', label: `${t.groupDetail.expenses} (${expenses.length})` },
+            { id: 'balances', label: `${t.groupDetail.memberBalances} (${members.length})` },
+          ]}
+        />
       </View>
 
-      <SectionHeader
-        title={t.groupDetail.memberBalances}
-        actionLabel={t.groupDetail.settleUp}
-        onAction={() => router.push(`/group/${group.id}/settle`)}
-        palette={palette}
-      />
-
-      <Card palette={palette} style={{ marginBottom: AppSpacing.md }}>
+      {activeTab === 'balances' ? (
         <View style={{ gap: AppSpacing.sm }}>
           {report.memberBalances.map((b) => {
             const isPositive = b.netBalanceMinor > 0;
@@ -163,41 +208,85 @@ export default function GroupDetailsScreen() {
               : isNegative
                 ? palette.negative
                 : palette.textMuted;
+            const barPercent = Math.round((Math.abs(b.netBalanceMinor) / maxAbsBalance) * 100);
 
             return (
-              <View key={b.memberId} style={styles.balanceRow}>
-                <Avatar
-                  name={b.displayName}
-                  palette={palette}
-                  size={34}
-                  highlighted={b.memberId === myMember?.id}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
-                    {b.displayName}
-                    {b.memberId === myMember?.id ? ` (${t.common.you})` : ''}
-                  </Text>
-                  <Text style={{ color: palette.textMuted, fontSize: 11 }}>
-                    Paid {formatMoney(b.totalPaidMinor, group.currency)} · Share{' '}
-                    {formatMoney(b.totalShareMinor, group.currency)}
-                  </Text>
+              <Card key={b.memberId} palette={palette}>
+                <View style={styles.balanceRow}>
+                  <Avatar
+                    name={b.displayName}
+                    palette={palette}
+                    size={42}
+                    highlighted={b.memberId === myMember?.id}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
+                      {b.displayName}
+                      {b.memberId === myMember?.id ? ` (${t.common.you})` : ''}
+                    </Text>
+                    <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
+                      Paid {formatMoney(b.totalPaidMinor, group.currency)} · Share{' '}
+                      {formatMoney(b.totalShareMinor, group.currency)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.progressTrack,
+                        { backgroundColor: palette.surfaceMuted },
+                      ]}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          {
+                            width: `${b.netBalanceMinor === 0 ? 0 : Math.max(8, barPercent)}%`,
+                            backgroundColor: color,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <Text
+                      style={{
+                        color,
+                        fontWeight: '800',
+                        fontSize: 15,
+                        fontVariant: ['tabular-nums'],
+                      }}>
+                      {isPositive
+                        ? `+${formatMoney(b.netBalanceMinor, group.currency)}`
+                        : isNegative
+                          ? formatMoney(b.netBalanceMinor, group.currency)
+                          : t.common.settledUp}
+                    </Text>
+                    {b.netBalanceMinor !== 0 ? (
+                      <ScalePressable
+                        onPress={() => router.push(`/group/${group.id}/settle`)}
+                        style={[
+                          styles.miniSettleChip,
+                          { backgroundColor: palette.primarySoft },
+                        ]}>
+                        <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>
+                          {t.groupDetail.settleUp}
+                        </Text>
+                      </ScalePressable>
+                    ) : null}
+                  </View>
                 </View>
-                <Text style={{ color, fontWeight: '700', fontSize: 14 }}>
-                  {isPositive
-                    ? `+${formatMoney(b.netBalanceMinor, group.currency)}`
-                    : isNegative
-                      ? formatMoney(b.netBalanceMinor, group.currency)
-                      : t.common.settledUp}
-                </Text>
-              </View>
+              </Card>
             );
           })}
+
+          {report.suggestedSettlements.length > 0 ? (
+            <Button
+              palette={palette}
+              title={`${t.groupDetail.settleUp} (${report.suggestedSettlements.length})`}
+              icon="checkmark-done-outline"
+              onPress={() => router.push(`/group/${group.id}/settle`)}
+              style={{ marginTop: AppSpacing.sm }}
+            />
+          ) : null}
         </View>
-      </Card>
-
-      <SectionHeader title={t.groupDetail.expenses} palette={palette} />
-
-      {expenses.length === 0 ? (
+      ) : expenses.length === 0 ? (
         <EmptyState
           palette={palette}
           icon="receipt-outline"
@@ -207,66 +296,93 @@ export default function GroupDetailsScreen() {
           onAction={() => router.push(`/group/${group.id}/expense/add`)}
         />
       ) : (
-        <View style={{ gap: AppSpacing.sm }}>
-          {expenses.map((bundle) => {
-            const e = bundle.expense;
-            const catMeta = EXPENSE_CATEGORY_META[e.category];
-            const mySplit = myMember
-              ? bundle.splits.find((s) => s.memberId === myMember.id)?.owedMinor ?? 0
-              : 0;
-            const paidLabel =
-              bundle.payers.length > 1
-                ? t.groupDetail.multiplePayers
-                : `${t.groupDetail.paidBy} ${memberName(e.paidByMemberId)}`;
+        <View style={{ gap: AppSpacing.md }}>
+          {groupedExpenses.map(([dateKey, items]) => (
+            <View key={dateKey} style={{ gap: AppSpacing.sm }}>
+              <Text style={[styles.dateSectionHeader, { color: palette.textMuted }]}>
+                {formatFriendlyDateLabel(dateKey)}
+              </Text>
+              {items.map((bundle) => {
+                const e = bundle.expense;
+                const catMeta = EXPENSE_CATEGORY_META[e.category];
+                const mySplit = myMember
+                  ? bundle.splits.find((s) => s.memberId === myMember.id)?.owedMinor ?? 0
+                  : 0;
+                const myPaid = myMember
+                  ? bundle.payers.find((p) => p.memberId === myMember.id)?.amountMinor ?? 0
+                  : 0;
+                const myNetOnExpense = myPaid - mySplit;
 
-            return (
-              <Card
-                key={e.id}
-                palette={palette}
-                onPress={() => router.push(`/group/${group.id}/expense/${e.id}`)}>
-                <View style={styles.expenseRow}>
-                  <View
-                    style={[
-                      styles.catCircle,
-                      {
-                        backgroundColor:
-                          palette.mode === 'dark' ? catMeta.bgDark : catMeta.bgLight,
-                      },
-                    ]}>
-                    <Ionicons
-                      name={catMeta.icon as keyof typeof Ionicons.glyphMap}
-                      size={20}
-                      color={catMeta.color}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
-                      {e.description}
-                    </Text>
-                    <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
-                      {e.expenseDate} · {paidLabel}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text
-                      style={{
-                        color: palette.text,
-                        fontWeight: '800',
-                        fontSize: 15,
-                        fontVariant: ['tabular-nums'],
-                      }}>
-                      {formatMoney(e.amountMinor, e.currency)}
-                    </Text>
-                    <Text style={{ color: palette.textSecondary, fontSize: 11, marginTop: 2 }}>
-                      {mySplit > 0
-                        ? `${t.groupDetail.yourShare} ${formatMoney(mySplit, e.currency)}`
-                        : t.groupDetail.notInvolved}
-                    </Text>
-                  </View>
-                </View>
-              </Card>
-            );
-          })}
+                const paidLabel =
+                  bundle.payers.length > 1
+                    ? t.groupDetail.multiplePayers
+                    : `${t.groupDetail.paidBy} ${memberName(e.paidByMemberId)}`;
+
+                return (
+                  <Card
+                    key={e.id}
+                    palette={palette}
+                    onPress={() => router.push(`/group/${group.id}/expense/${e.id}`)}>
+                    <View style={styles.expenseRow}>
+                      <View
+                        style={[
+                          styles.catCircle,
+                          {
+                            backgroundColor:
+                              palette.mode === 'dark' ? catMeta.bgDark : catMeta.bgLight,
+                          },
+                        ]}>
+                        <Ionicons
+                          name={catMeta.icon as keyof typeof Ionicons.glyphMap}
+                          size={21}
+                          color={catMeta.color}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
+                          {e.description}
+                        </Text>
+                        <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
+                          {paidLabel} · {t.splitMethods[e.splitMethod]}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text
+                          style={{
+                            color: palette.text,
+                            fontWeight: '800',
+                            fontSize: 16,
+                            fontVariant: ['tabular-nums'],
+                          }}>
+                          {formatMoney(e.amountMinor, e.currency, { omitZeroDecimals: true })}
+                        </Text>
+                        <Text
+                          style={{
+                            color:
+                              myNetOnExpense > 0
+                                ? palette.positive
+                                : myNetOnExpense < 0
+                                  ? palette.negative
+                                  : palette.textMuted,
+                            fontSize: 11,
+                            fontWeight: '700',
+                            marginTop: 3,
+                          }}>
+                          {myNetOnExpense > 0
+                            ? `${t.groupDetail.getsBack} ${formatMoney(myNetOnExpense, e.currency, { omitZeroDecimals: true })}`
+                            : myNetOnExpense < 0
+                              ? `${t.groupDetail.owes} ${formatMoney(Math.abs(myNetOnExpense), e.currency, { omitZeroDecimals: true })}`
+                              : mySplit === 0
+                                ? t.groupDetail.notInvolved
+                                : t.common.settledUp}
+                        </Text>
+                      </View>
+                    </View>
+                  </Card>
+                );
+              })}
+            </View>
+          ))}
         </View>
       )}
     </ScreenContainer>
@@ -282,51 +398,96 @@ const styles = StyleSheet.create({
   heroLabel: {
     color: 'rgba(255,255,255,0.85)',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   heroAmount: {
     color: '#FFFFFF',
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '800',
     marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
   heroNetBar: {
     marginTop: AppSpacing.md,
-    paddingTop: AppSpacing.sm,
+    paddingTop: AppSpacing.md,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.2)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  heroNetLabel: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 11,
+    fontWeight: '600',
   },
   heroNetText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 1,
   },
-  quickActionGrid: {
+  heroSettleBtn: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: AppSpacing.sm,
-  },
-  quickActionBtn: {
-    flexGrow: 1,
-    minWidth: '18%',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: AppRadius.full,
+  },
+  heroSettleText: {
+    color: '#065F46',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  quickScrollRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingBottom: AppSpacing.md,
+  },
+  quickActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
     paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: AppRadius.md,
+    borderRadius: AppRadius.full,
     borderWidth: 1,
-    gap: 4,
   },
   quickActionText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   balanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: AppSpacing.sm,
+    gap: AppSpacing.md,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginTop: 6,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  miniSettleChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: AppRadius.full,
+  },
+  dateSectionHeader: {
+    fontSize: 12,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: 4,
   },
   expenseRow: {
     flexDirection: 'row',
@@ -334,9 +495,9 @@ const styles = StyleSheet.create({
     gap: AppSpacing.md,
   },
   catCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 46,
+    height: 46,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },

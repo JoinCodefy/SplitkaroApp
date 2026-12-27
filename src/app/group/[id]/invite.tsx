@@ -4,7 +4,7 @@ import * as Linking from 'expo-linking';
 import React, { useCallback, useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Badge, Button, Card, ScreenContainer } from '@/components/ui/Primitives';
+import { Badge, Button, Card, GradientHeroCard, ScreenContainer } from '@/components/ui/Primitives';
 import type { GroupInviteRecord, GroupRecord } from '@/domain/types';
 import { buildWebInviteUrl, buildWhatsAppInviteUrl } from '@/services/sharing/inviteLinks';
 import { useApp } from '@/state/AppContext';
@@ -12,7 +12,7 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 
 export default function InviteAndQrScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, rotateInvite, revokeInvites } = useApp();
+  const { repo, palette, t, rotateInvite, revokeInvites, showToast } = useApp();
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [invites, setInvites] = useState<GroupInviteRecord[]>([]);
@@ -40,6 +40,7 @@ export default function InviteAndQrScreen() {
     if (!shareUrl) return;
     await Clipboard.setStringAsync(shareUrl);
     setCopied(true);
+    showToast(t.common.copied);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -64,6 +65,7 @@ export default function InviteAndQrScreen() {
     setBusy(true);
     try {
       await rotateInvite(id);
+      showToast('Fresh invite link generated!');
       await loadData();
     } finally {
       setBusy(false);
@@ -75,6 +77,7 @@ export default function InviteAndQrScreen() {
     setBusy(true);
     try {
       await revokeInvites(id);
+      showToast('Invite links revoked');
       await loadData();
     } finally {
       setBusy(false);
@@ -84,42 +87,34 @@ export default function InviteAndQrScreen() {
   return (
     <ScreenContainer palette={palette}>
       <View style={{ gap: AppSpacing.md }}>
-        <Card palette={palette} style={{ alignItems: 'center' }}>
-          <Text style={[styles.title, { color: palette.text }]}>
-            {group?.name ?? t.invite.title}
-          </Text>
-          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-            {t.invite.subtitle}
-          </Text>
+        <GradientHeroCard palette={palette}>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={styles.heroTitle}>{group?.name ?? t.invite.title}</Text>
+            <Text style={styles.heroSubtitle}>{t.invite.subtitle}</Text>
 
-          {shareUrl ? (
-            <>
-              <View style={styles.qrFrame}>
-                <QRCode value={shareUrl} size={200} backgroundColor="#FFFFFF" color="#0F172A" />
+            {shareUrl ? (
+              <>
+                <View style={styles.qrFrame}>
+                  <QRCode value={shareUrl} size={196} backgroundColor="#FFFFFF" color="#0C1814" />
+                </View>
+                <Badge
+                  label={`Code ••${activeInvite?.codeHint ?? ''}`}
+                  color="#FFFFFF"
+                  backgroundColor="rgba(0,0,0,0.22)"
+                />
+                <Text selectable style={styles.urlPreview}>
+                  {shareUrl}
+                </Text>
+              </>
+            ) : (
+              <View style={styles.noticeBox}>
+                <Text style={{ color: '#FFFFFF', fontSize: 13, textAlign: 'center', fontWeight: '600' }}>
+                  {activeInvite ? t.invite.localTokenMissing : t.invite.revokedBanner}
+                </Text>
               </View>
-              <Badge
-                label={`Code ••${activeInvite?.codeHint ?? ''}`}
-                color={palette.primary}
-                backgroundColor={palette.primarySoft}
-              />
-              <Text
-                selectable
-                style={[styles.urlPreview, { color: palette.textSecondary }]}>
-                {shareUrl}
-              </Text>
-            </>
-          ) : (
-            <View
-              style={[
-                styles.noticeBox,
-                { backgroundColor: palette.warningSoft, borderColor: palette.warning },
-              ]}>
-              <Text style={{ color: palette.warning, fontSize: 13, textAlign: 'center' }}>
-                {activeInvite ? t.invite.localTokenMissing : t.invite.revokedBanner}
-              </Text>
-            </View>
-          )}
-        </Card>
+            )}
+          </View>
+        </GradientHeroCard>
 
         {shareUrl ? (
           <Card palette={palette} style={{ gap: AppSpacing.sm }}>
@@ -179,33 +174,36 @@ export default function InviteAndQrScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 20,
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
     fontWeight: '800',
     marginBottom: 4,
     textAlign: 'center',
   },
-  subtitle: {
+  heroSubtitle: {
+    color: 'rgba(255,255,255,0.85)',
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
     marginBottom: AppSpacing.lg,
   },
   qrFrame: {
-    padding: 16,
+    padding: 18,
     backgroundColor: '#FFFFFF',
-    borderRadius: AppRadius.lg,
+    borderRadius: AppRadius.xl,
     marginBottom: AppSpacing.md,
   },
   urlPreview: {
+    color: 'rgba(255,255,255,0.86)',
     fontSize: 11,
-    marginTop: 8,
+    marginTop: 10,
     textAlign: 'center',
   },
   noticeBox: {
     padding: AppSpacing.md,
     borderRadius: AppRadius.md,
-    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.2)',
     width: '100%',
   },
 });

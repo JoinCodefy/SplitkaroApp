@@ -77,13 +77,52 @@ export const EXPENSE_CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
 export interface GroupTypeMeta {
   id: GroupType;
   icon: string;
+  color: string;
+  bgLight: string;
+  bgDark: string;
 }
 
 export const GROUP_TYPE_META: Record<GroupType, GroupTypeMeta> = {
-  friends: { id: 'friends', icon: 'people-outline' },
-  family: { id: 'family', icon: 'heart-circle-outline' },
-  trip: { id: 'trip', icon: 'airplane-outline' },
-  couple: { id: 'couple', icon: 'heart-outline' },
-  home: { id: 'home', icon: 'home-outline' },
-  other: { id: 'other', icon: 'folder-open-outline' },
+  friends: {
+    id: 'friends',
+    icon: 'people-outline',
+    color: '#059669',
+    bgLight: '#DCFCE7',
+    bgDark: '#064E3B',
+  },
+  family: {
+    id: 'family',
+    icon: 'heart-circle-outline',
+    color: '#D97706',
+    bgLight: '#FEF3C7',
+    bgDark: '#451A03',
+  },
+  trip: {
+    id: 'trip',
+    icon: 'airplane-outline',
+    color: '#0284C7',
+    bgLight: '#E0F2FE',
+    bgDark: '#0C4A6E',
+  },
+  couple: {
+    id: 'couple',
+    icon: 'heart-outline',
+    color: '#E11D48',
+    bgLight: '#FFE4E6',
+    bgDark: '#4C0519',
+  },
+  home: {
+    id: 'home',
+    icon: 'home-outline',
+    color: '#7C3AED',
+    bgLight: '#EDE9FE',
+    bgDark: '#2E1065',
+  },
+  other: {
+    id: 'other',
+    icon: 'sparkles-outline',
+    color: '#475569',
+    bgLight: '#F1F5F9',
+    bgDark: '#1E293B',
+  },
 };

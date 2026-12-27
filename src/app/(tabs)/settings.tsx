@@ -1,8 +1,16 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
-import { Badge, Button, Card, InputField, ScreenContainer } from '@/components/ui/Primitives';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  InputField,
+  ScreenContainer,
+  SegmentedControl,
+} from '@/components/ui/Primitives';
 import type { LanguageCode, ThemePreference } from '@/domain/types';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
@@ -21,18 +29,17 @@ export default function PersonalSettingsScreen() {
     setThemePreference,
     linkEmail,
     syncNow,
+    showToast,
   } = useApp();
 
   const [nameInput, setNameInput] = useState(preferences.displayName);
-  const [nameSaved, setNameSaved] = useState(false);
   const [emailInput, setEmailInput] = useState(identity?.email ?? '');
   const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [linking, setLinking] = useState(false);
 
   const handleSaveName = async () => {
     await updateDisplayName(nameInput);
-    setNameSaved(true);
-    setTimeout(() => setNameSaved(false), 2000);
+    showToast('Display name updated!');
   };
 
   const handleLinkEmail = async () => {
@@ -42,6 +49,7 @@ export default function PersonalSettingsScreen() {
     setLinking(false);
     if (res.ok) {
       setLinkMsg({ ok: true, text: t.personalSettings.linkSuccess });
+      showToast('Verification email sent!');
     } else {
       setLinkMsg({ ok: false, text: res.message });
     }
@@ -62,9 +70,23 @@ export default function PersonalSettingsScreen() {
     <ScreenContainer palette={palette}>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
-          <Text style={[styles.sectionTitle, { color: palette.text }]}>
-            {t.personalSettings.profileSection}
-          </Text>
+          <View style={styles.profileHeader}>
+            <Avatar
+              name={preferences.displayName || 'Guest'}
+              palette={palette}
+              size={52}
+              highlighted
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.text, fontSize: 18, fontWeight: '800' }}>
+                {preferences.displayName || t.common.guest}
+              </Text>
+              <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
+                {t.personalSettings.anonymousMode}
+              </Text>
+            </View>
+          </View>
+
           <InputField
             palette={palette}
             label={t.personalSettings.displayName}
@@ -74,7 +96,8 @@ export default function PersonalSettingsScreen() {
           />
           <Button
             palette={palette}
-            title={nameSaved ? `✓ ${t.common.copied.replace('!', '')}` : t.personalSettings.saveName}
+            title={t.personalSettings.saveName}
+            icon="checkmark-circle-outline"
             onPress={() => void handleSaveName()}
           />
         </Card>
@@ -87,63 +110,26 @@ export default function PersonalSettingsScreen() {
           <Text style={[styles.subLabel, { color: palette.textSecondary }]}>
             {t.personalSettings.language}
           </Text>
-          <View style={styles.optionRow}>
-            {langs.map((item) => {
-              const active = preferences.language === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => void setLanguage(item.id)}
-                  style={[
-                    styles.optionChip,
-                    {
-                      backgroundColor: active ? palette.primary : palette.surfaceMuted,
-                      borderColor: active ? palette.primary : palette.border,
-                    },
-                  ]}>
-                  <Text
-                    style={{
-                      color: active ? palette.primaryText : palette.text,
-                      fontWeight: '600',
-                      fontSize: 13,
-                    }}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SegmentedControl
+            palette={palette}
+            value={preferences.language}
+            options={langs}
+            onChange={(lang) => {
+              void setLanguage(lang);
+              showToast(lang === 'hi' ? 'भाषा: हिन्दी' : 'Language: English');
+            }}
+          />
 
           <Text
             style={[styles.subLabel, { color: palette.textSecondary, marginTop: AppSpacing.md }]}>
             {t.personalSettings.theme}
           </Text>
-          <View style={styles.optionRow}>
-            {themes.map((item) => {
-              const active = preferences.theme === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => void setThemePreference(item.id)}
-                  style={[
-                    styles.optionChip,
-                    {
-                      backgroundColor: active ? palette.primary : palette.surfaceMuted,
-                      borderColor: active ? palette.primary : palette.border,
-                    },
-                  ]}>
-                  <Text
-                    style={{
-                      color: active ? palette.primaryText : palette.text,
-                      fontWeight: '600',
-                      fontSize: 13,
-                    }}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SegmentedControl
+            palette={palette}
+            value={preferences.theme}
+            options={themes}
+            onChange={(th) => void setThemePreference(th)}
+          />
         </Card>
 
         <Card palette={palette}>
@@ -265,26 +251,21 @@ export default function PersonalSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: AppSpacing.md,
+    marginBottom: AppSpacing.md,
+  },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     marginBottom: AppSpacing.md,
   },
   subLabel: {
     fontSize: 13,
     fontWeight: '600',
     marginBottom: 8,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  optionChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: AppRadius.md,
-    borderWidth: 1,
   },
   rowBetween: {
     flexDirection: 'row',

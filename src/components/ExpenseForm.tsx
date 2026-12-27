@@ -1,8 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Avatar, Badge, Button, Card, InputField } from '@/components/ui/Primitives';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  InputField,
+  ScalePressable,
+  SegmentedControl,
+} from '@/components/ui/Primitives';
 import { EXPENSE_CATEGORY_META } from '@/domain/categories';
 import {
   bpsToPercentInput,
@@ -20,10 +36,11 @@ import type {
   GroupMemberRecord,
   SplitMethod,
 } from '@/domain/types';
-import { EXPENSE_CATEGORIES, ExpenseFormSchema, SPLIT_METHODS } from '@/domain/validation';
+import { EXPENSE_CATEGORIES, ExpenseFormSchema } from '@/domain/validation';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
 import { generateUuid } from '@/utils/crypto';
+import { triggerHaptic } from '@/utils/haptics';
 
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
@@ -43,6 +60,8 @@ interface ExpenseFormProps {
   onSubmit: (bundle: ExpenseBundle) => Promise<void>;
 }
 
+const VISIBLE_SPLIT_METHODS: SplitMethod[] = ['equal', 'exact', 'percentage', 'shares'];
+
 export function ExpenseForm({
   groupId,
   currency,
@@ -52,7 +71,7 @@ export function ExpenseForm({
   submitting,
   onSubmit,
 }: ExpenseFormProps) {
-  const { palette, t, identity } = useApp();
+  const { palette, t, identity, showToast } = useApp();
   const currencyCfg = CURRENCIES[currency];
 
   const [description, setDescription] = useState(initialBundle?.expense.description ?? '');
@@ -67,6 +86,9 @@ export function ExpenseForm({
   );
   const [notes, setNotes] = useState(initialBundle?.expense.notes ?? '');
   const [receiptRef, setReceiptRef] = useState(initialBundle?.expense.receiptRef ?? '');
+  const [showExtras, setShowExtras] = useState(
+    Boolean(initialBundle?.expense.notes || initialBundle?.expense.receiptRef),
+  );
 
   const [multiPayer, setMultiPayer] = useState((initialBundle?.payers.length ?? 0) > 1);
   const [singlePayerId, setSinglePayerId] = useState(
@@ -81,9 +103,10 @@ export function ExpenseForm({
     return map;
   });
 
-  const [splitMethod, setSplitMethod] = useState<SplitMethod>(
-    initialBundle?.expense.splitMethod ?? 'equal',
-  );
+  const [splitMethod, setSplitMethod] = useState<SplitMethod>(() => {
+    const m = initialBundle?.expense.splitMethod;
+    return m === 'unequal' ? 'exact' : m ?? 'equal';
+  });
 
   const [includedMap, setIncludedMap] = useState<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
@@ -123,6 +146,12 @@ export function ExpenseForm({
     [amountInput, currency],
   );
   const amountMinor = parsedAmount.ok ? parsedAmount.amountMinor : 0;
+
+  const addQuickAmountMinor = (deltaMinor: number) => {
+    triggerHaptic('selection');
+    const nextMinor = Math.max(0, amountMinor + deltaMinor);
+    setAmountInput(nextMinor === 0 ? '' : minorToInputString(nextMinor, currency));
+  };
 
   const participantInputs = useMemo(() => {
     return members.map((m) => {
@@ -303,96 +332,130 @@ export function ExpenseForm({
     };
 
     await onSubmit(bundle);
+    showToast(initialBundle ? 'Expense updated!' : 'Expense added!');
   };
+
+  const quickStepsMinor =
+    currencyCfg.decimals === 0 ? [100, 500, 1000] : [10000, 25000, 50000, 100000];
+  const includedCount = members.filter((m) => includedMap[m.id] ?? true).length;
 
   return (
     <View style={styles.container}>
       {formError ? (
-        <Card palette={palette} style={{ backgroundColor: palette.negativeSoft, borderColor: palette.negative }}>
-          <Text style={{ color: palette.negative, fontWeight: '600', fontSize: 13 }}>{formError}</Text>
+        <Card
+          palette={palette}
+          style={{ backgroundColor: palette.negativeSoft, borderColor: palette.negative }}>
+          <Text style={{ color: palette.negative, fontWeight: '700', fontSize: 13 }}>
+            {formError}
+          </Text>
         </Card>
       ) : null}
 
-      <Card palette={palette}>
-        <InputField
-          palette={palette}
-          label={t.expenseForm.description}
-          placeholder={t.expenseForm.descriptionPlaceholder}
-          value={description}
-          onChangeText={setDescription}
-        />
+      <Card palette={palette} style={{ paddingVertical: AppSpacing.xl }}>
+        <Text style={[styles.heroAmountLabel, { color: palette.textMuted }]}>
+          {t.expenseForm.amount} ({currency})
+        </Text>
+        <View style={styles.heroAmountInputRow}>
+          <Text style={[styles.heroCurrencySymbol, { color: palette.primary }]}>
+            {currencyCfg.symbol}
+          </Text>
+          <TextInput
+            value={amountInput}
+            onChangeText={setAmountInput}
+            placeholder="0"
+            placeholderTextColor={palette.textMuted}
+            keyboardType="decimal-pad"
+            style={[styles.heroAmountInput, { color: palette.text }]}
+          />
+        </View>
 
-        <InputField
-          palette={palette}
-          label={`${t.expenseForm.amount} (${currency})`}
-          placeholder={currencyCfg.decimals === 0 ? '1000' : '450.00'}
-          keyboardType="decimal-pad"
-          value={amountInput}
-          onChangeText={setAmountInput}
-          rightElement={
-            <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 16 }}>
-              {currencyCfg.symbol}
-            </Text>
-          }
-        />
+        <View style={styles.quickAmountsRow}>
+          {quickStepsMinor.map((amt) => (
+            <ScalePressable
+              key={amt}
+              onPress={() => addQuickAmountMinor(amt)}
+              style={[
+                styles.quickAmountChip,
+                { backgroundColor: palette.primarySoft, borderColor: palette.border },
+              ]}>
+              <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '800' }}>
+                +{formatMoney(amt, currency, { omitZeroDecimals: true })}
+              </Text>
+            </ScalePressable>
+          ))}
+          {amountMinor > 0 ? (
+            <ScalePressable
+              onPress={() => setAmountInput('')}
+              style={[
+                styles.quickAmountChip,
+                { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+              ]}>
+              <Text style={{ color: palette.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                Clear
+              </Text>
+            </ScalePressable>
+          ) : null}
+        </View>
 
-        <InputField
-          palette={palette}
-          label={t.expenseForm.date}
-          placeholder="YYYY-MM-DD"
-          value={expenseDate}
-          onChangeText={setExpenseDate}
-          rightElement={
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              <Pressable
-                onPress={() => setExpenseDate(todayIsoDate())}
-                style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
-                <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '600' }}>Today</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setExpenseDate(yesterdayIsoDate())}
-                style={[styles.chipMini, { backgroundColor: palette.surface }]}>
-                <Text style={{ color: palette.textSecondary, fontSize: 11, fontWeight: '600' }}>Yesterday</Text>
-              </Pressable>
-            </View>
-          }
-        />
+        <View style={{ marginTop: AppSpacing.lg }}>
+          <InputField
+            palette={palette}
+            label={t.expenseForm.description}
+            placeholder={t.expenseForm.descriptionPlaceholder}
+            value={description}
+            onChangeText={setDescription}
+          />
+        </View>
 
         <Text style={[styles.sectionLabel, { color: palette.textSecondary }]}>
           {t.expenseForm.category}
         </Text>
-        <View style={styles.categoryGrid}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryScroll}>
           {EXPENSE_CATEGORIES.map((cat) => {
             const meta = EXPENSE_CATEGORY_META[cat];
             const selected = category === cat;
             return (
-              <Pressable
+              <ScalePressable
                 key={cat}
                 onPress={() => setCategory(cat)}
                 style={[
-                  styles.categoryItem,
+                  styles.categoryChip,
                   {
-                    backgroundColor: selected ? palette.primarySoft : palette.surfaceMuted,
+                    backgroundColor: selected
+                      ? palette.primarySoft
+                      : palette.surfaceMuted,
                     borderColor: selected ? palette.primary : palette.border,
                   },
                 ]}>
-                <Ionicons
-                  name={meta.icon as keyof typeof Ionicons.glyphMap}
-                  size={18}
-                  color={selected ? palette.primary : meta.color}
-                />
+                <View
+                  style={[
+                    styles.catMiniIcon,
+                    {
+                      backgroundColor:
+                        palette.mode === 'dark' ? meta.bgDark : meta.bgLight,
+                    },
+                  ]}>
+                  <Ionicons
+                    name={meta.icon as keyof typeof Ionicons.glyphMap}
+                    size={15}
+                    color={meta.color}
+                  />
+                </View>
                 <Text
                   style={{
-                    fontSize: 12,
-                    fontWeight: selected ? '700' : '500',
+                    fontSize: 13,
+                    fontWeight: selected ? '800' : '600',
                     color: selected ? palette.primary : palette.text,
                   }}>
                   {t.categories[cat]}
                 </Text>
-              </Pressable>
+              </ScalePressable>
             );
           })}
-        </View>
+        </ScrollView>
       </Card>
 
       <Card palette={palette}>
@@ -401,7 +464,7 @@ export function ExpenseForm({
             {t.expenseForm.paidBy}
           </Text>
           <View style={styles.switchRow}>
-            <Text style={{ color: palette.textSecondary, fontSize: 13 }}>
+            <Text style={{ color: palette.textSecondary, fontSize: 12, fontWeight: '600' }}>
               {t.expenseForm.multiplePayersToggle}
             </Text>
             <Switch
@@ -417,7 +480,7 @@ export function ExpenseForm({
             {members.map((m) => {
               const selected = singlePayerId === m.id;
               return (
-                <Pressable
+                <ScalePressable
                   key={m.id}
                   onPress={() => setSinglePayerId(m.id)}
                   style={[
@@ -427,15 +490,16 @@ export function ExpenseForm({
                       borderColor: selected ? palette.primary : palette.border,
                     },
                   ]}>
+                  <Avatar name={m.displayName} palette={palette} size={22} highlighted={selected} />
                   <Text
                     style={{
                       color: selected ? palette.primaryText : palette.text,
-                      fontWeight: '600',
+                      fontWeight: '700',
                       fontSize: 13,
                     }}>
                     {m.displayName}
                   </Text>
-                </Pressable>
+                </ScalePressable>
               );
             })}
           </View>
@@ -474,35 +538,28 @@ export function ExpenseForm({
       </Card>
 
       <Card palette={palette}>
-        <Text style={[styles.sectionLabel, { color: palette.textSecondary }]}>
-          {t.expenseForm.splitMethod}
-        </Text>
-        <View style={styles.methodTabs}>
-          {SPLIT_METHODS.map((method) => {
-            const active = splitMethod === method;
-            return (
-              <Pressable
-                key={method}
-                onPress={() => handleMethodChange(method)}
-                style={[
-                  styles.methodTab,
-                  {
-                    backgroundColor: active ? palette.primary : palette.surfaceMuted,
-                    borderColor: active ? palette.primary : palette.border,
-                  },
-                ]}>
-                <Text
-                  style={{
-                    color: active ? palette.primaryText : palette.text,
-                    fontSize: 12,
-                    fontWeight: '700',
-                  }}>
-                  {t.splitMethods[method]}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={styles.rowBetween}>
+          <Text style={[styles.sectionLabel, { color: palette.textSecondary, marginBottom: 0 }]}>
+            {t.expenseForm.splitMethod}
+          </Text>
+          {splitMethod === 'equal' && amountMinor > 0 && includedCount > 0 && splitPreview?.ok ? (
+            <Badge
+              label={`${formatMoney(Math.floor(amountMinor / includedCount), currency, { omitZeroDecimals: true })} / person`}
+              color={palette.primary}
+              backgroundColor={palette.primarySoft}
+            />
+          ) : null}
         </View>
+
+        <SegmentedControl
+          palette={palette}
+          value={splitMethod === 'unequal' ? 'exact' : splitMethod}
+          onChange={handleMethodChange}
+          options={VISIBLE_SPLIT_METHODS.map((m) => ({
+            id: m,
+            label: t.splitMethods[m],
+          }))}
+        />
 
         <View style={{ marginTop: AppSpacing.md, gap: AppSpacing.sm }}>
           {members.map((m) => {
@@ -520,13 +577,14 @@ export function ExpenseForm({
                     borderBottomWidth: StyleSheet.hairlineWidth,
                     borderBottomColor: palette.border,
                     paddingBottom: AppSpacing.sm,
-                    opacity: included ? 1 : 0.5,
+                    opacity: included ? 1 : 0.45,
                   },
                 ]}>
                 <Pressable
-                  onPress={() =>
-                    setIncludedMap((prev) => ({ ...prev, [m.id]: !included }))
-                  }
+                  onPress={() => {
+                    triggerHaptic('selection');
+                    setIncludedMap((prev) => ({ ...prev, [m.id]: !included }));
+                  }}
                   hitSlop={6}
                   style={styles.checkWrap}>
                   <Ionicons
@@ -536,9 +594,11 @@ export function ExpenseForm({
                   />
                 </Pressable>
 
+                <Avatar name={m.displayName} palette={palette} size={32} />
+
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.memberName, { color: palette.text }]}>{m.displayName}</Text>
-                  <Text style={{ fontSize: 12, color: palette.textMuted }}>
+                  <Text style={{ fontSize: 12, color: palette.textMuted, fontWeight: '600' }}>
                     {included
                       ? computed
                         ? formatMoney(computed.owedMinor, currency)
@@ -606,28 +666,73 @@ export function ExpenseForm({
       </Card>
 
       <Card palette={palette}>
-        <InputField
-          palette={palette}
-          label={t.expenseForm.notes}
-          placeholder={t.expenseForm.notesPlaceholder}
-          value={notes}
-          onChangeText={setNotes}
-          multiline
-        />
-        <InputField
-          palette={palette}
-          label={t.expenseForm.receiptRef}
-          placeholder={t.expenseForm.receiptPlaceholder}
-          value={receiptRef}
-          onChangeText={setReceiptRef}
-          rightElement={
-            <Pressable
-              onPress={() => void handlePickReceipt()}
-              style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
-              <Ionicons name="attach-outline" size={16} color={palette.primary} />
-            </Pressable>
-          }
-        />
+        <Pressable
+          onPress={() => setShowExtras((prev) => !prev)}
+          style={styles.extrasToggle}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="calendar-outline" size={18} color={palette.primary} />
+            <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>
+              {expenseDate === todayIsoDate() ? 'Today' : expenseDate} · Notes & Receipt
+            </Text>
+          </View>
+          <Ionicons
+            name={showExtras ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={palette.textMuted}
+          />
+        </Pressable>
+
+        {showExtras ? (
+          <View style={{ marginTop: AppSpacing.md }}>
+            <InputField
+              palette={palette}
+              label={t.expenseForm.date}
+              placeholder="YYYY-MM-DD"
+              value={expenseDate}
+              onChangeText={setExpenseDate}
+              rightElement={
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable
+                    onPress={() => setExpenseDate(todayIsoDate())}
+                    style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
+                    <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>
+                      Today
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setExpenseDate(yesterdayIsoDate())}
+                    style={[styles.chipMini, { backgroundColor: palette.surface }]}>
+                    <Text style={{ color: palette.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                      Yesterday
+                    </Text>
+                  </Pressable>
+                </View>
+              }
+            />
+            <InputField
+              palette={palette}
+              label={t.expenseForm.notes}
+              placeholder={t.expenseForm.notesPlaceholder}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+            />
+            <InputField
+              palette={palette}
+              label={t.expenseForm.receiptRef}
+              placeholder={t.expenseForm.receiptPlaceholder}
+              value={receiptRef}
+              onChangeText={setReceiptRef}
+              rightElement={
+                <Pressable
+                  onPress={() => void handlePickReceipt()}
+                  style={[styles.chipMini, { backgroundColor: palette.primarySoft }]}>
+                  <Ionicons name="attach-outline" size={16} color={palette.primary} />
+                </Pressable>
+              }
+            />
+          </View>
+        ) : null}
       </Card>
 
       <Button
@@ -645,24 +750,70 @@ const styles = StyleSheet.create({
   container: {
     gap: AppSpacing.md,
   },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
+  heroAmountLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  categoryItem: {
+  heroAmountInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: AppRadius.md,
+  },
+  heroCurrencySymbol: {
+    fontSize: 32,
+    fontWeight: '800',
+  },
+  heroAmountInput: {
+    fontSize: 42,
+    fontWeight: '800',
+    minWidth: 110,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    paddingVertical: 4,
+  },
+  quickAmountsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: AppSpacing.sm,
+  },
+  quickAmountChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: AppRadius.full,
     borderWidth: 1,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  categoryScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  categoryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: AppRadius.full,
+    borderWidth: 1,
+  },
+  catMiniIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rowBetween: {
     flexDirection: 'row',
@@ -681,20 +832,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   memberPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: AppRadius.full,
-    borderWidth: 1,
-  },
-  methodTabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  methodTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: AppRadius.md,
     borderWidth: 1,
   },
   splitMemberRow: {
@@ -723,7 +866,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     textAlign: 'right',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  extrasToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   chipMini: {
     paddingHorizontal: 8,

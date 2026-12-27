@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,25 +16,87 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppRadius, AppSpacing, cardShadow, type AppPalette } from '@/theme/tokens';
+import {
+  AppRadius,
+  AppSpacing,
+  cardShadow,
+  getAvatarSwatch,
+  type AppPalette,
+} from '@/theme/tokens';
+import { triggerHaptic } from '@/utils/haptics';
+
+export function ScalePressable({
+  onPress,
+  disabled,
+  accessibilityRole = 'button',
+  accessibilityLabel,
+  style,
+  children,
+}: {
+  onPress?: () => void;
+  disabled?: boolean;
+  accessibilityRole?: 'button' | 'tab' | 'none';
+  accessibilityLabel?: string;
+  style?: ViewStyle | ViewStyle[];
+  children: React.ReactNode;
+}) {
+  const [scale] = useState(() => new Animated.Value(1));
+
+  const animateTo = (val: number) => {
+    Animated.spring(scale, {
+      toValue: val,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 6,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={() => {
+        if (disabled || !onPress) return;
+        triggerHaptic('selection');
+        onPress();
+      }}
+      onPressIn={() => {
+        if (!disabled) animateTo(0.975);
+      }}
+      onPressOut={() => animateTo(1)}
+      disabled={disabled}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [
+        Platform.OS === 'web' ? ({ cursor: disabled ? 'default' : 'pointer' } as ViewStyle) : null,
+        pressed && !disabled ? { opacity: 0.94 } : null,
+      ]}>
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
 
 export function ScreenContainer({
   palette,
   children,
   scroll = true,
   footer,
+  floatingAction,
   contentStyle,
 }: {
   palette: AppPalette;
   children: React.ReactNode;
   scroll?: boolean;
   footer?: React.ReactNode;
+  floatingAction?: React.ReactNode;
   contentStyle?: ViewStyle;
 }) {
   const inner = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.scrollContent, contentStyle]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        floatingAction ? { paddingBottom: 96 } : null,
+        contentStyle,
+      ]}
       showsVerticalScrollIndicator={false}>
       <View style={styles.maxWidthWrap}>{children}</View>
     </ScrollView>
@@ -48,6 +112,11 @@ export function ScreenContainer({
         style={styles.flexOne}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {inner}
+        {floatingAction ? (
+          <View pointerEvents="box-none" style={styles.fabContainer}>
+            <View style={styles.maxWidthWrapFab}>{floatingAction}</View>
+          </View>
+        ) : null}
         {footer ? (
           <View
             style={[
@@ -62,6 +131,30 @@ export function ScreenContainer({
         ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+export function GradientHeroCard({
+  palette,
+  children,
+  style,
+}: {
+  palette: AppPalette;
+  children: React.ReactNode;
+  style?: ViewStyle;
+}) {
+  return (
+    <View style={[styles.heroOuter, cardShadow(palette) as ViewStyle, style]}>
+      <LinearGradient
+        colors={[palette.gradientStart, palette.gradientMid, palette.gradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroGradient}>
+        <View style={[styles.orbOne]} pointerEvents="none" />
+        <View style={[styles.orbTwo]} pointerEvents="none" />
+        {children}
+      </LinearGradient>
+    </View>
   );
 }
 
@@ -90,13 +183,13 @@ export function Card({
 
   if (onPress) {
     return (
-      <Pressable
+      <ScalePressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        style={({ pressed }) => [baseStyle, pressed && { opacity: 0.88 }]}>
+        style={baseStyle}>
         {children}
-      </Pressable>
+      </ScalePressable>
     );
   }
 
@@ -129,7 +222,7 @@ export function Button({
   const bgMap: Record<ButtonVariant, string> = {
     primary: palette.primary,
     secondary: palette.primarySoft,
-    outline: 'transparent',
+    outline: palette.surface,
     danger: palette.negative,
     ghost: 'transparent',
   };
@@ -150,20 +243,21 @@ export function Button({
         : 'transparent';
 
   return (
-    <Pressable
+    <ScalePressable
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         {
           backgroundColor: bgMap[variant],
           borderColor,
           borderWidth: variant === 'outline' ? 1 : 0,
-          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
+          opacity: isDisabled ? 0.55 : 1,
         },
-        style,
+        ...(variant === 'primary' ? [cardShadow(palette) as ViewStyle] : []),
+        ...(style ? [style] : []),
       ]}>
       {loading ? (
         <ActivityIndicator size="small" color={textMap[variant]} />
@@ -172,10 +266,92 @@ export function Button({
           {icon ? (
             <Ionicons name={icon} size={18} color={textMap[variant]} style={styles.btnIcon} />
           ) : null}
-          <Text style={[styles.buttonText, { color: textMap[variant] }]}>{title}</Text>
+          <Text style={[styles.buttonText, { color: textMap[variant] }]} numberOfLines={1}>
+            {title}
+          </Text>
         </>
       )}
-    </Pressable>
+    </ScalePressable>
+  );
+}
+
+export function FloatingActionPill({
+  palette,
+  title,
+  icon,
+  onPress,
+}: {
+  palette: AppPalette;
+  title: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+}) {
+  return (
+    <ScalePressable
+      onPress={onPress}
+      accessibilityLabel={title}
+      style={[
+        styles.fabPill,
+        {
+          backgroundColor: palette.primary,
+        },
+        cardShadow(palette) as ViewStyle,
+      ]}>
+      <Ionicons name={icon} size={20} color={palette.primaryText} />
+      <Text style={[styles.fabText, { color: palette.primaryText }]}>{title}</Text>
+    </ScalePressable>
+  );
+}
+
+export function SegmentedControl<T extends string>({
+  palette,
+  options,
+  value,
+  onChange,
+}: {
+  palette: AppPalette;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <View
+      style={[
+        styles.segmentTrack,
+        { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+      ]}>
+      {options.map((opt) => {
+        const active = opt.id === value;
+        return (
+          <Pressable
+            key={opt.id}
+            onPress={() => {
+              triggerHaptic('selection');
+              onChange(opt.id);
+            }}
+            style={[
+              styles.segmentItem,
+              active
+                ? [
+                    styles.segmentItemActive,
+                    { backgroundColor: palette.surface },
+                    cardShadow(palette) as ViewStyle,
+                  ]
+                : null,
+            ]}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: active ? '700' : '600',
+                color: active ? palette.primary : palette.textSecondary,
+              }}
+              numberOfLines={1}>
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -238,13 +414,17 @@ export function Avatar({
   palette,
   size = 40,
   highlighted = false,
+  borderColor,
 }: {
   name: string;
   palette: AppPalette;
   size?: number;
   highlighted?: boolean;
+  borderColor?: string;
 }) {
   const initial = (name.trim()[0] ?? '?').toUpperCase();
+  const swatch = getAvatarSwatch(name, palette.mode);
+
   return (
     <View
       style={[
@@ -253,17 +433,64 @@ export function Avatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: highlighted ? palette.primary : palette.primarySoft,
+          backgroundColor: highlighted ? palette.primary : swatch.bg,
+          borderWidth: borderColor ? 2 : 0,
+          borderColor,
         },
       ]}>
       <Text
         style={{
-          color: highlighted ? palette.primaryText : palette.primary,
+          color: highlighted ? palette.primaryText : swatch.fg,
           fontSize: Math.round(size * 0.42),
-          fontWeight: '700',
+          fontWeight: '800',
         }}>
         {initial}
       </Text>
+    </View>
+  );
+}
+
+export function AvatarStack({
+  names,
+  palette,
+  size = 26,
+  maxVisible = 4,
+}: {
+  names: string[];
+  palette: AppPalette;
+  size?: number;
+  maxVisible?: number;
+}) {
+  const shown = names.slice(0, maxVisible);
+  const extra = Math.max(0, names.length - maxVisible);
+
+  return (
+    <View style={styles.avatarStack}>
+      {shown.map((n, idx) => (
+        <View
+          key={`${n}-${idx}`}
+          style={{ marginLeft: idx === 0 ? 0 : -Math.round(size * 0.32), zIndex: 10 - idx }}>
+          <Avatar name={n} palette={palette} size={size} borderColor={palette.surface} />
+        </View>
+      ))}
+      {extra > 0 ? (
+        <View
+          style={[
+            styles.extraCountBubble,
+            {
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              backgroundColor: palette.surfaceMuted,
+              borderColor: palette.surface,
+              marginLeft: -Math.round(size * 0.32),
+            },
+          ]}>
+          <Text style={{ color: palette.textSecondary, fontSize: 10, fontWeight: '800' }}>
+            +{extra}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -309,7 +536,7 @@ export function EmptyState({
   return (
     <Card palette={palette} style={styles.emptyCard}>
       <View style={[styles.emptyIconCircle, { backgroundColor: palette.primarySoft }]}>
-        <Ionicons name={icon} size={32} color={palette.primary} />
+        <Ionicons name={icon} size={34} color={palette.primary} />
       </View>
       <Text style={[styles.emptyTitle, { color: palette.text }]}>{title}</Text>
       <Text style={[styles.emptySubtitle, { color: palette.textSecondary }]}>{subtitle}</Text>
@@ -317,8 +544,9 @@ export function EmptyState({
         <Button
           palette={palette}
           title={actionTitle}
+          icon="add-circle-outline"
           onPress={onAction}
-          style={{ marginTop: AppSpacing.md, minWidth: 180 }}
+          style={{ marginTop: AppSpacing.lg, minWidth: 190 }}
         />
       ) : null}
     </Card>
@@ -339,13 +567,66 @@ const styles = StyleSheet.create({
   },
   maxWidthWrap: {
     width: '100%',
-    maxWidth: 820,
+    maxWidth: 860,
     alignSelf: 'center',
+  },
+  fabContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: AppSpacing.lg,
+    paddingHorizontal: AppSpacing.lg,
+    alignItems: 'flex-end',
+  },
+  maxWidthWrapFab: {
+    width: '100%',
+    maxWidth: 860,
+    alignSelf: 'center',
+    alignItems: 'flex-end',
+  },
+  fabPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: AppRadius.full,
+  },
+  fabText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   footerBar: {
     borderTopWidth: 1,
     paddingHorizontal: AppSpacing.lg,
     paddingVertical: AppSpacing.md,
+  },
+  heroOuter: {
+    borderRadius: AppRadius.xl,
+    overflow: 'hidden',
+  },
+  heroGradient: {
+    padding: AppSpacing.xl,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  orbOne: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    top: -60,
+    right: -40,
+  },
+  orbTwo: {
+    position: 'absolute',
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    bottom: -45,
+    left: -20,
   },
   card: {
     borderRadius: AppRadius.lg,
@@ -353,7 +634,7 @@ const styles = StyleSheet.create({
     padding: AppSpacing.lg,
   },
   button: {
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: AppRadius.md,
     paddingHorizontal: AppSpacing.lg,
     paddingVertical: AppSpacing.sm,
@@ -366,7 +647,25 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: AppRadius.md,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentItem: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: AppRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentItemActive: {
+    borderRadius: AppRadius.sm,
   },
   inputGroup: {
     marginBottom: AppSpacing.md,
@@ -379,7 +678,7 @@ const styles = StyleSheet.create({
   inputBox: {
     borderRadius: AppRadius.md,
     borderWidth: 1,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: AppSpacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,7 +686,7 @@ const styles = StyleSheet.create({
   inputControl: {
     flex: 1,
     fontSize: 15,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   errorText: {
     fontSize: 12,
@@ -402,11 +701,20 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  extraCountBubble: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -416,12 +724,13 @@ const styles = StyleSheet.create({
     marginTop: AppSpacing.md,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   sectionAction: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   emptyCard: {
     alignItems: 'center',
@@ -429,16 +738,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: AppSpacing.xl,
   },
   emptyIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: AppSpacing.md,
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '800',
     textAlign: 'center',
     marginBottom: 6,
   },
