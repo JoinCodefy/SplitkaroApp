@@ -52,6 +52,7 @@ export default function AddExpenseScreen() {
     <ScreenContainer palette={palette}>
       <ExpenseForm
         groupId={group.id}
+        groupType={group.type}
         currency={group.currency}
         members={members}
         defaultPayerMemberId={defaultPayerId}

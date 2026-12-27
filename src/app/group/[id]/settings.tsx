@@ -3,9 +3,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, EmptyState, InputField, ScreenContainer } from '@/components/ui/Primitives';
-import { GROUP_TYPE_META } from '@/domain/categories';
+import { GROUP_TYPE_META, PRIMARY_GROUP_TYPES } from '@/domain/categories';
 import type { GroupSnapshot, GroupType } from '@/domain/types';
-import { GROUP_TYPES } from '@/domain/validation';
 import {
   createGroupBackupDocument,
   generateGroupTextReport,
@@ -134,7 +133,7 @@ export default function GroupSettingsScreen() {
             {t.createGroup.groupType}
           </Text>
           <View style={styles.typeGrid}>
-            {GROUP_TYPES.map((gt) => {
+            {PRIMARY_GROUP_TYPES.map((gt) => {
               const meta = GROUP_TYPE_META[gt];
               const active = type === gt;
               return (

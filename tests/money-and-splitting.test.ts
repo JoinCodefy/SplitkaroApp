@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PRIMARY_GROUP_TYPES, resolveExpenseDescription } from '@/domain/categories';
 import {
   formatMoney,
   minorToInputString,
@@ -138,5 +139,37 @@ describe('Expense Splitting Engine', () => {
     if (good.ok) {
       expect(good.primaryPaidByMemberId).toBe('m-b');
     }
+  });
+});
+
+describe('Predefined Expense Descriptions & Group Modes', () => {
+  it('auto-fills description for predefined categories and only requires custom text for Other', () => {
+    expect(resolveExpenseDescription('hotel', '', 'en')).toEqual({
+      ok: true,
+      description: 'Hotel / Room Rent',
+    });
+    expect(resolveExpenseDescription('petrol', '   ', 'en')).toEqual({
+      ok: true,
+      description: 'Petrol / Fuel',
+    });
+    expect(resolveExpenseDescription('petrol', '', 'hi')).toEqual({
+      ok: true,
+      description: 'पेट्रोल / ईंधन',
+    });
+    expect(resolveExpenseDescription('hotel', 'Goa Resort Stay', 'en')).toEqual({
+      ok: true,
+      description: 'Goa Resort Stay',
+    });
+
+    const otherBlank = resolveExpenseDescription('other', '  ', 'en');
+    expect(otherBlank.ok).toBe(false);
+    expect(resolveExpenseDescription('other', 'Entry tickets', 'en')).toEqual({
+      ok: true,
+      description: 'Entry tickets',
+    });
+  });
+
+  it('exposes Friends and Family as the two primary trip/group modes', () => {
+    expect(PRIMARY_GROUP_TYPES).toEqual(['friends', 'family']);
   });
 });

@@ -55,6 +55,7 @@ export default function EditExpenseScreen() {
     <ScreenContainer palette={palette}>
       <ExpenseForm
         groupId={group.id}
+        groupType={group.type}
         currency={group.currency}
         members={members}
         defaultPayerMemberId={bundle.expense.paidByMemberId}

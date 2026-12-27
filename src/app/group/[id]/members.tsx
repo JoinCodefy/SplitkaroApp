@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Badge, Button, Card, InputField, ScreenContainer } from '@/components/ui/Primitives';
 import type { GroupMemberRecord, GroupRecord } from '@/domain/types';
@@ -9,7 +9,8 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 
 export default function MembersScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, identity, addMember, updateMember, removeMember } = useApp();
+  const navigation = useNavigation();
+  const { repo, palette, t, identity, addMember, updateMember, removeMember, showToast } = useApp();
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -17,6 +18,8 @@ export default function MembersScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const isFamilyGroup = group?.type === 'family';
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -31,6 +34,12 @@ export default function MembersScreen() {
     }, [loadData]),
   );
 
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: isFamilyGroup ? t.members.familiesTitle : t.members.title,
+    });
+  }, [isFamilyGroup, navigation, t.members.familiesTitle, t.members.title]);
+
   const currentActor = members.find((m) => m.userId === identity?.userId);
   const isAdmin =
     currentActor?.role === 'owner' ||
@@ -44,6 +53,7 @@ export default function MembersScreen() {
     try {
       await addMember(id, clean);
       setNewName('');
+      showToast(isFamilyGroup ? 'Family added!' : 'Member added!');
       await loadData();
     } finally {
       setBusy(false);
@@ -105,15 +115,17 @@ export default function MembersScreen() {
         <Card palette={palette}>
           <InputField
             palette={palette}
-            label={t.members.addMember}
-            placeholder={t.members.memberNamePlaceholder}
+            label={isFamilyGroup ? t.members.addFamily : t.members.addMember}
+            placeholder={
+              isFamilyGroup ? t.members.familyNamePlaceholder : t.members.memberNamePlaceholder
+            }
             value={newName}
             onChangeText={setNewName}
             onSubmitEditing={() => void handleAdd()}
           />
           <Button
             palette={palette}
-            title={t.members.addMember}
+            title={isFamilyGroup ? t.members.addFamily : t.members.addMember}
             icon="person-add-outline"
             loading={busy}
             onPress={() => void handleAdd()}

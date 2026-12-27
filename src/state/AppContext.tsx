@@ -72,6 +72,7 @@ interface AppContextValue {
     type: GroupType;
     currency: CurrencyCode;
     allowMemberEditAll: boolean;
+    ownerDisplayName?: string;
     friendNames: string[];
   }) => Promise<GroupRecord>;
 
@@ -367,6 +368,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       type: GroupType;
       currency: CurrencyCode;
       allowMemberEditAll: boolean;
+      ownerDisplayName?: string;
       friendNames: string[];
     }) => {
       const guest = identity ?? (await ensureGuestSession(repo)).identity;
@@ -375,6 +377,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownerMemberId = generateUuid();
       const inviteId = generateUuid();
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const resolvedOwnerName =
+        input.ownerDisplayName?.trim() ||
+        preferences.displayName.trim() ||
+        (input.type === 'family' ? 'Our Family' : 'You');
 
       const result = await repo.createGroupOfflineFirst({
         groupId,
@@ -383,7 +389,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency: input.currency,
         ownerUserId: guest.userId,
         ownerMemberId,
-        ownerDisplayName: preferences.displayName.trim() || 'You',
+        ownerDisplayName: resolvedOwnerName,
         allowMemberEditAll: input.allowMemberEditAll,
         inviteId,
         inviteTokenHash: tokenPair.tokenHash,

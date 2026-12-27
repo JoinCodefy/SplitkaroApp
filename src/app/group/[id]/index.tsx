@@ -108,6 +108,7 @@ export default function GroupDetailsScreen() {
   const memberName = (memberId: string) =>
     members.find((m) => m.id === memberId)?.displayName ?? 'Member';
 
+  const isFamilyGroup = group.type === 'family';
   const quickActions: {
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
@@ -115,7 +116,11 @@ export default function GroupDetailsScreen() {
   }[] = [
     { label: t.groupDetail.settleUp, icon: 'swap-horizontal-outline', route: `/group/${group.id}/settle` },
     { label: t.groupDetail.inviteQr, icon: 'qr-code-outline', route: `/group/${group.id}/invite` },
-    { label: t.groupDetail.members, icon: 'people-outline', route: `/group/${group.id}/members` },
+    {
+      label: isFamilyGroup ? t.groupDetail.families : t.groupDetail.members,
+      icon: 'people-outline',
+      route: `/group/${group.id}/members`,
+    },
     { label: t.groupDetail.activity, icon: 'time-outline', route: `/group/${group.id}/activity` },
     { label: t.groupDetail.settings, icon: 'settings-outline', route: `/group/${group.id}/settings` },
   ];
@@ -193,7 +198,10 @@ export default function GroupDetailsScreen() {
           onChange={setActiveTab}
           options={[
             { id: 'expenses', label: `${t.groupDetail.expenses} (${expenses.length})` },
-            { id: 'balances', label: `${t.groupDetail.memberBalances} (${members.length})` },
+            {
+              id: 'balances',
+              label: `${isFamilyGroup ? t.groupDetail.familyBalances : t.groupDetail.memberBalances} (${members.length})`,
+            },
           ]}
         />
       </View>
@@ -258,6 +266,11 @@ export default function GroupDetailsScreen() {
                           ? formatMoney(b.netBalanceMinor, group.currency)
                           : t.common.settledUp}
                     </Text>
+                    {b.netBalanceMinor !== 0 ? (
+                      <Text style={{ color, fontSize: 11, fontWeight: '700' }}>
+                        {isPositive ? t.groupDetail.getsBack : t.groupDetail.owes}
+                      </Text>
+                    ) : null}
                     {b.netBalanceMinor !== 0 ? (
                       <ScalePressable
                         onPress={() => router.push(`/group/${group.id}/settle`)}

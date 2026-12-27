@@ -19,7 +19,11 @@ import {
   ScalePressable,
   SegmentedControl,
 } from '@/components/ui/Primitives';
-import { EXPENSE_CATEGORY_META } from '@/domain/categories';
+import {
+  EXPENSE_CATEGORY_META,
+  ORDERED_EXPENSE_CATEGORIES,
+  resolveExpenseDescription,
+} from '@/domain/categories';
 import {
   bpsToPercentInput,
   CURRENCIES,
@@ -34,9 +38,10 @@ import type {
   ExpenseBundle,
   ExpenseCategory,
   GroupMemberRecord,
+  GroupType,
   SplitMethod,
 } from '@/domain/types';
-import { EXPENSE_CATEGORIES, ExpenseFormSchema } from '@/domain/validation';
+import { ExpenseFormSchema } from '@/domain/validation';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
 import { generateUuid } from '@/utils/crypto';
@@ -52,6 +57,7 @@ function yesterdayIsoDate(): string {
 
 interface ExpenseFormProps {
   groupId: string;
+  groupType?: GroupType;
   currency: CurrencyCode;
   members: GroupMemberRecord[];
   defaultPayerMemberId: string;
@@ -64,6 +70,7 @@ const VISIBLE_SPLIT_METHODS: SplitMethod[] = ['equal', 'exact', 'percentage', 's
 
 export function ExpenseForm({
   groupId,
+  groupType = 'friends',
   currency,
   members,
   defaultPayerMemberId,
@@ -71,15 +78,16 @@ export function ExpenseForm({
   submitting,
   onSubmit,
 }: ExpenseFormProps) {
-  const { palette, t, identity, showToast } = useApp();
+  const { palette, t, preferences, identity, showToast } = useApp();
   const currencyCfg = CURRENCIES[currency];
+  const isFamilyGroup = groupType === 'family';
 
   const [description, setDescription] = useState(initialBundle?.expense.description ?? '');
   const [amountInput, setAmountInput] = useState(
     initialBundle ? minorToInputString(initialBundle.expense.amountMinor, currency) : '',
   );
   const [category, setCategory] = useState<ExpenseCategory>(
-    initialBundle?.expense.category ?? 'food',
+    initialBundle?.expense.category ?? 'hotel',
   );
   const [expenseDate, setExpenseDate] = useState(
     initialBundle?.expense.expenseDate ?? todayIsoDate(),
@@ -267,8 +275,18 @@ export function ExpenseForm({
       return;
     }
 
-    const validatedMeta = ExpenseFormSchema.safeParse({
+    const resolvedDesc = resolveExpenseDescription(
+      category,
       description,
+      preferences.language,
+    );
+    if (!resolvedDesc.ok) {
+      setFormError(resolvedDesc.error);
+      return;
+    }
+
+    const validatedMeta = ExpenseFormSchema.safeParse({
+      description: resolvedDesc.description,
       category,
       expenseDate,
       notes,
@@ -338,6 +356,10 @@ export function ExpenseForm({
   const quickStepsMinor =
     currencyCfg.decimals === 0 ? [100, 500, 1000] : [10000, 25000, 50000, 100000];
   const includedCount = members.filter((m) => includedMap[m.id] ?? true).length;
+  const currentCatMeta = EXPENSE_CATEGORY_META[category];
+  const autoCategoryTitle =
+    preferences.language === 'hi' ? currentCatMeta.defaultTitleHi : currentCatMeta.defaultTitleEn;
+  const isCustomRequired = category === 'other';
 
   return (
     <View style={styles.container}>
@@ -397,24 +419,18 @@ export function ExpenseForm({
           ) : null}
         </View>
 
-        <View style={{ marginTop: AppSpacing.lg }}>
-          <InputField
-            palette={palette}
-            label={t.expenseForm.description}
-            placeholder={t.expenseForm.descriptionPlaceholder}
-            value={description}
-            onChangeText={setDescription}
-          />
-        </View>
-
-        <Text style={[styles.sectionLabel, { color: palette.textSecondary }]}>
+        <Text
+          style={[
+            styles.sectionLabel,
+            { color: palette.textSecondary, marginTop: AppSpacing.lg },
+          ]}>
           {t.expenseForm.category}
         </Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryScroll}>
-          {EXPENSE_CATEGORIES.map((cat) => {
+          {ORDERED_EXPENSE_CATEGORIES.map((cat) => {
             const meta = EXPENSE_CATEGORY_META[cat];
             const selected = category === cat;
             return (
@@ -456,6 +472,24 @@ export function ExpenseForm({
             );
           })}
         </ScrollView>
+
+        <View style={{ marginTop: AppSpacing.md }}>
+          <InputField
+            palette={palette}
+            label={
+              isCustomRequired
+                ? t.expenseForm.descriptionRequiredHint
+                : t.expenseForm.descriptionOptionalHint
+            }
+            placeholder={
+              isCustomRequired
+                ? t.expenseForm.descriptionOtherPlaceholder
+                : `${t.expenseForm.descriptionPlaceholder} "${autoCategoryTitle}"`
+            }
+            value={description}
+            onChangeText={setDescription}
+          />
+        </View>
       </Card>
 
       <Card palette={palette}>
@@ -544,7 +578,7 @@ export function ExpenseForm({
           </Text>
           {splitMethod === 'equal' && amountMinor > 0 && includedCount > 0 && splitPreview?.ok ? (
             <Badge
-              label={`${formatMoney(Math.floor(amountMinor / includedCount), currency, { omitZeroDecimals: true })} / person`}
+              label={`${formatMoney(Math.floor(amountMinor / includedCount), currency, { omitZeroDecimals: true })} / ${isFamilyGroup ? 'family' : 'person'}`}
               color={palette.primary}
               backgroundColor={palette.primarySoft}
             />

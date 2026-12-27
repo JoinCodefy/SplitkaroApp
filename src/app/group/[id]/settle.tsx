@@ -194,6 +194,9 @@ export default function SettlementScreen() {
                       <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
                         {s.fromDisplayName}
                       </Text>
+                      <Text style={{ color: palette.negative, fontSize: 11, fontWeight: '700' }}>
+                        {t.groupDetail.owes}
+                      </Text>
                     </View>
 
                     <View style={styles.transferArrowWrap}>
@@ -207,6 +210,9 @@ export default function SettlementScreen() {
                       <Avatar name={s.toDisplayName} palette={palette} size={36} />
                       <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
                         {s.toDisplayName}
+                      </Text>
+                      <Text style={{ color: palette.positive, fontSize: 11, fontWeight: '700' }}>
+                        {t.groupDetail.getsBack}
                       </Text>
                     </View>
                   </View>

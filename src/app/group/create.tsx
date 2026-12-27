@@ -9,33 +9,36 @@ import {
   ScalePressable,
   ScreenContainer,
 } from '@/components/ui/Primitives';
-import { GROUP_TYPE_META } from '@/domain/categories';
+import { GROUP_TYPE_META, PRIMARY_GROUP_TYPES } from '@/domain/categories';
 import { CURRENCY_LIST } from '@/domain/money';
-import type { CurrencyCode, GroupType } from '@/domain/types';
-import { CreateGroupFormSchema, GROUP_TYPES } from '@/domain/validation';
+import type { CurrencyCode } from '@/domain/types';
+import { CreateGroupFormSchema } from '@/domain/validation';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
 
 export default function CreateGroupScreen() {
   const router = useRouter();
-  const { palette, t, createGroup, syncState, showToast } = useApp();
+  const { palette, t, preferences, createGroup, syncState, showToast } = useApp();
 
   const [name, setName] = useState('');
-  const [type, setType] = useState<GroupType>('friends');
+  const [type, setType] = useState<'friends' | 'family'>('friends');
+  const [ownerGroupName, setOwnerGroupName] = useState(preferences.displayName);
   const [currency, setCurrency] = useState<CurrencyCode>('INR');
   const [allowMemberEditAll, setAllowMemberEditAll] = useState(true);
-  const [friendDraft, setFriendDraft] = useState('');
-  const [friendNames, setFriendNames] = useState<string[]>([]);
+  const [participantDraft, setParticipantDraft] = useState('');
+  const [participantNames, setParticipantNames] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleAddFriend = () => {
-    const clean = friendDraft.trim();
+  const isFamily = type === 'family';
+
+  const handleAddParticipant = () => {
+    const clean = participantDraft.trim();
     if (!clean) return;
-    if (!friendNames.some((f) => f.toLowerCase() === clean.toLowerCase())) {
-      setFriendNames((prev) => [...prev, clean]);
+    if (!participantNames.some((f) => f.toLowerCase() === clean.toLowerCase())) {
+      setParticipantNames((prev) => [...prev, clean]);
     }
-    setFriendDraft('');
+    setParticipantDraft('');
   };
 
   const handleCreate = async () => {
@@ -52,9 +55,9 @@ export default function CreateGroupScreen() {
       return;
     }
 
-    const extraFriends = friendDraft.trim()
-      ? [...friendNames, friendDraft.trim()]
-      : friendNames;
+    const extraParticipants = participantDraft.trim()
+      ? [...participantNames, participantDraft.trim()]
+      : participantNames;
 
     setSaving(true);
     try {
@@ -63,7 +66,8 @@ export default function CreateGroupScreen() {
         type: parsed.data.type,
         currency: parsed.data.currency,
         allowMemberEditAll: parsed.data.allowMemberEditAll,
-        friendNames: extraFriends,
+        ownerDisplayName: ownerGroupName.trim() || undefined,
+        friendNames: extraParticipants,
       });
       showToast(`Created "${group.name}"`);
       router.replace(`/group/${group.id}`);
@@ -98,28 +102,27 @@ export default function CreateGroupScreen() {
         ) : null}
 
         <Card palette={palette}>
-          <InputField
-            palette={palette}
-            label={t.createGroup.groupName}
-            placeholder={t.createGroup.groupNamePlaceholder}
-            value={name}
-            onChangeText={setName}
-            autoFocus
-          />
-
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             {t.createGroup.groupType}
           </Text>
-          <View style={styles.grid}>
-            {GROUP_TYPES.map((gt) => {
+          <View style={styles.modeCardsRow}>
+            {PRIMARY_GROUP_TYPES.map((gt) => {
               const meta = GROUP_TYPE_META[gt];
               const active = type === gt;
+              const hint = gt === 'family' ? t.createGroup.familyHint : t.createGroup.friendsHint;
               return (
                 <ScalePressable
                   key={gt}
-                  onPress={() => setType(gt)}
+                  onPress={() => {
+                    setType(gt);
+                    if (gt === 'family' && ownerGroupName === preferences.displayName) {
+                      setOwnerGroupName('');
+                    } else if (gt === 'friends' && !ownerGroupName && preferences.displayName) {
+                      setOwnerGroupName(preferences.displayName);
+                    }
+                  }}
                   style={[
-                    styles.typeChip,
+                    styles.modeCard,
                     {
                       backgroundColor: active ? palette.primarySoft : palette.surfaceMuted,
                       borderColor: active ? palette.primary : palette.border,
@@ -127,29 +130,58 @@ export default function CreateGroupScreen() {
                   ]}>
                   <View
                     style={[
-                      styles.typeMiniCircle,
+                      styles.modeIconCircle,
                       { backgroundColor: palette.mode === 'dark' ? meta.bgDark : meta.bgLight },
                     ]}>
                     <Ionicons
                       name={meta.icon as keyof typeof Ionicons.glyphMap}
-                      size={15}
+                      size={22}
                       color={meta.color}
                     />
                   </View>
                   <Text
                     style={{
                       color: active ? palette.primary : palette.text,
-                      fontWeight: active ? '800' : '600',
-                      fontSize: 13,
+                      fontWeight: '800',
+                      fontSize: 15,
                     }}>
                     {t.groupTypes[gt]}
+                  </Text>
+                  <Text
+                    style={{
+                      color: palette.textSecondary,
+                      fontSize: 11,
+                      lineHeight: 15,
+                    }}>
+                    {hint}
                   </Text>
                 </ScalePressable>
               );
             })}
           </View>
 
-          <Text style={[styles.label, { color: palette.textSecondary, marginTop: AppSpacing.md }]}>
+          <View style={{ marginTop: AppSpacing.md }}>
+            <InputField
+              palette={palette}
+              label={t.createGroup.groupName}
+              placeholder={t.createGroup.groupNamePlaceholder}
+              value={name}
+              onChangeText={setName}
+              autoFocus
+            />
+
+            <InputField
+              palette={palette}
+              label={isFamily ? t.createGroup.yourFamilyLabel : t.createGroup.yourNameLabel}
+              placeholder={
+                isFamily ? t.createGroup.yourFamilyPlaceholder : t.joinGroup.displayNameLabel
+              }
+              value={ownerGroupName}
+              onChangeText={setOwnerGroupName}
+            />
+          </View>
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>
             {t.createGroup.currency}
           </Text>
           <View style={styles.grid}>
@@ -182,15 +214,17 @@ export default function CreateGroupScreen() {
 
         <Card palette={palette}>
           <Text style={[styles.label, { color: palette.textSecondary }]}>
-            {t.createGroup.addFriendsOptional}
+            {isFamily ? t.createGroup.addFamiliesOptional : t.createGroup.addFriendsOptional}
           </Text>
           <View style={styles.addRow}>
             <TextInput
-              value={friendDraft}
-              onChangeText={setFriendDraft}
-              placeholder={t.createGroup.friendPlaceholder}
+              value={participantDraft}
+              onChangeText={setParticipantDraft}
+              placeholder={
+                isFamily ? t.createGroup.familyPlaceholder : t.createGroup.friendPlaceholder
+              }
               placeholderTextColor={palette.textMuted}
-              onSubmitEditing={handleAddFriend}
+              onSubmitEditing={handleAddParticipant}
               style={[
                 styles.friendInput,
                 {
@@ -204,16 +238,16 @@ export default function CreateGroupScreen() {
               palette={palette}
               title={t.common.add}
               variant="secondary"
-              onPress={handleAddFriend}
+              onPress={handleAddParticipant}
             />
           </View>
 
-          {friendNames.length > 0 ? (
+          {participantNames.length > 0 ? (
             <View style={styles.friendsList}>
-              {friendNames.map((fn) => (
+              {participantNames.map((fn) => (
                 <ScalePressable
                   key={fn}
-                  onPress={() => setFriendNames((prev) => prev.filter((x) => x !== fn))}
+                  onPress={() => setParticipantNames((prev) => prev.filter((x) => x !== fn))}
                   style={[
                     styles.friendTag,
                     { backgroundColor: palette.primarySoft, borderColor: palette.primary },
@@ -262,26 +296,29 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 8,
   },
+  modeCardsRow: {
+    flexDirection: 'row',
+    gap: AppSpacing.sm,
+  },
+  modeCard: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: AppRadius.lg,
+    padding: AppSpacing.md,
+    gap: 6,
+  },
+  modeIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  typeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: AppRadius.full,
-    borderWidth: 1,
-  },
-  typeMiniCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   currencyChip: {
     paddingHorizontal: 13,
