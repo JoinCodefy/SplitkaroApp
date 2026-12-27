@@ -125,6 +125,7 @@ export function mapRemoteMember(raw: Record<string, unknown>): GroupMemberRecord
     groupId: String(raw.group_id),
     userId: raw.user_id ? String(raw.user_id) : null,
     displayName: String(raw.display_name),
+    memberCount: Math.max(1, Number(raw.member_count ?? 1)),
     role: String(raw.role) as MemberRole,
     status: String(raw.status) as MemberStatus,
     revision: Number(raw.revision),

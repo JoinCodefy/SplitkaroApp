@@ -67,6 +67,7 @@ export interface GroupMemberRecord {
   groupId: string;
   userId: string | null;
   displayName: string;
+  memberCount: number;
   role: MemberRole;
   status: MemberStatus;
   revision: number;

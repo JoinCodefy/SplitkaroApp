@@ -218,6 +218,7 @@ export default function GroupDetailsScreen() {
                 : palette.textMuted;
             const barPercent = Math.round((Math.abs(b.netBalanceMinor) / maxAbsBalance) * 100);
 
+            const memberObj = members.find((m) => m.id === b.memberId);
             return (
               <Card key={b.memberId} palette={palette}>
                 <View style={styles.balanceRow}>
@@ -230,6 +231,9 @@ export default function GroupDetailsScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: palette.text, fontWeight: '700', fontSize: 15 }}>
                       {b.displayName}
+                      {isFamilyGroup && memberObj
+                        ? ` (${memberObj.memberCount} ${t.createGroup.membersCountLabel})`
+                        : ''}
                       {b.memberId === myMember?.id ? ` (${t.common.you})` : ''}
                     </Text>
                     <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>

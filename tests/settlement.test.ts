@@ -3,12 +3,13 @@ import { calculateGroupBalances } from '@/domain/settlement';
 import { calculateExpenseSplits } from '@/domain/splitting';
 import type { ExpenseBundle, GroupMemberRecord, SettlementRecord } from '@/domain/types';
 
-function makeMember(id: string, name: string): GroupMemberRecord {
+function makeMember(id: string, name: string, memberCount = 1): GroupMemberRecord {
   return {
     id,
     groupId: 'g-1',
     userId: null,
     displayName: name,
+    memberCount,
     role: 'member',
     status: 'active',
     revision: 1,

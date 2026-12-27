@@ -20,13 +20,14 @@ export interface CreateGroupOfflineInput {
   ownerUserId: string;
   ownerMemberId: string;
   ownerDisplayName: string;
+  ownerMemberCount?: number;
   allowMemberEditAll: boolean;
   inviteId: string;
   inviteTokenHash: string;
   inviteRawTokenLocal: string;
   inviteCodeHint: string;
   inviteExpiresAt: string;
-  initialFriendNames: { memberId: string; displayName: string }[];
+  initialFriendNames: { memberId: string; displayName: string; memberCount?: number }[];
 }
 
 export interface RemoteGroupDelta {

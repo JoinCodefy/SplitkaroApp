@@ -15,8 +15,10 @@ export default function MembersScreen() {
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
   const [newName, setNewName] = useState('');
+  const [newCount, setNewCount] = useState(2);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [editCountDraft, setEditCountDraft] = useState(1);
   const [busy, setBusy] = useState(false);
 
   const isFamilyGroup = group?.type === 'family';
@@ -51,8 +53,9 @@ export default function MembersScreen() {
     if (!clean || !id) return;
     setBusy(true);
     try {
-      await addMember(id, clean);
+      await addMember(id, clean, isFamilyGroup ? newCount : 1);
       setNewName('');
+      setNewCount(2);
       showToast(isFamilyGroup ? 'Family added!' : 'Member added!');
       await loadData();
     } finally {
@@ -65,8 +68,12 @@ export default function MembersScreen() {
     if (!clean) return;
     setBusy(true);
     try {
-      await updateMember(member, { displayName: clean });
+      await updateMember(member, {
+        displayName: clean,
+        memberCount: isFamilyGroup ? editCountDraft : member.memberCount,
+      });
       setEditingId(null);
+      showToast('Updated!');
       await loadData();
     } finally {
       setBusy(false);
@@ -113,16 +120,44 @@ export default function MembersScreen() {
     <ScreenContainer palette={palette}>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
-          <InputField
-            palette={palette}
-            label={isFamilyGroup ? t.members.addFamily : t.members.addMember}
-            placeholder={
-              isFamilyGroup ? t.members.familyNamePlaceholder : t.members.memberNamePlaceholder
-            }
-            value={newName}
-            onChangeText={setNewName}
-            onSubmitEditing={() => void handleAdd()}
-          />
+          <View style={styles.addHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <InputField
+                palette={palette}
+                label={isFamilyGroup ? t.members.addFamily : t.members.addMember}
+                placeholder={
+                  isFamilyGroup ? t.members.familyNamePlaceholder : t.members.memberNamePlaceholder
+                }
+                value={newName}
+                onChangeText={setNewName}
+                onSubmitEditing={() => void handleAdd()}
+              />
+            </View>
+            {isFamilyGroup ? (
+              <View style={styles.stepperWrap}>
+                <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '700' }}>
+                  {t.createGroup.membersCountLabel}
+                </Text>
+                <View
+                  style={[
+                    styles.stepperBox,
+                    { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                  ]}>
+                  <Pressable
+                    onPress={() => setNewCount((c) => Math.max(1, c - 1))}
+                    style={styles.stepperBtn}>
+                    <Ionicons name="remove" size={16} color={palette.text} />
+                  </Pressable>
+                  <Text style={[styles.stepperVal, { color: palette.text }]}>{newCount}</Text>
+                  <Pressable
+                    onPress={() => setNewCount((c) => Math.min(50, c + 1))}
+                    style={styles.stepperBtn}>
+                    <Ionicons name="add" size={16} color={palette.primary} />
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+          </View>
           <Button
             palette={palette}
             title={isFamilyGroup ? t.members.addFamily : t.members.addMember}
@@ -162,6 +197,27 @@ export default function MembersScreen() {
                             },
                           ]}
                         />
+                        {isFamilyGroup ? (
+                          <View
+                            style={[
+                              styles.stepperMini,
+                              { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+                            ]}>
+                            <Pressable
+                              onPress={() => setEditCountDraft((c) => Math.max(1, c - 1))}
+                              hitSlop={6}>
+                              <Ionicons name="remove" size={14} color={palette.text} />
+                            </Pressable>
+                            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>
+                              {editCountDraft}
+                            </Text>
+                            <Pressable
+                              onPress={() => setEditCountDraft((c) => Math.min(50, c + 1))}
+                              hitSlop={6}>
+                              <Ionicons name="add" size={14} color={palette.primary} />
+                            </Pressable>
+                          </View>
+                        ) : null}
                         <Pressable
                           onPress={() => void handleSaveRename(m)}
                           style={[styles.iconAction, { backgroundColor: palette.primarySoft }]}>
@@ -180,6 +236,13 @@ export default function MembersScreen() {
                             {m.displayName}
                             {isSelf ? ` (${t.common.you})` : ''}
                           </Text>
+                          {isFamilyGroup ? (
+                            <Badge
+                              label={`${m.memberCount} ${t.createGroup.membersCountLabel}`}
+                              color={palette.textSecondary}
+                              backgroundColor={palette.surfaceMuted}
+                            />
+                          ) : null}
                           {m.role === 'owner' ? (
                             <Badge
                               label={t.members.ownerBadge}
@@ -208,6 +271,7 @@ export default function MembersScreen() {
                           onPress={() => {
                             setEditingId(m.id);
                             setEditDraft(m.displayName);
+                            setEditCountDraft(m.memberCount || 1);
                           }}
                           hitSlop={8}>
                           <Ionicons name="create-outline" size={20} color={palette.textSecondary} />
@@ -244,6 +308,45 @@ export default function MembersScreen() {
 }
 
 const styles = StyleSheet.create({
+  addHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: AppSpacing.sm,
+  },
+  stepperWrap: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepperBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: AppRadius.md,
+    height: 48,
+    paddingHorizontal: 4,
+  },
+  stepperBtn: {
+    width: 28,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperVal: {
+    minWidth: 22,
+    textAlign: 'center',
+    fontWeight: '800',
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
+  stepperMini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: AppRadius.sm,
+    paddingHorizontal: 8,
+    height: 38,
+  },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',

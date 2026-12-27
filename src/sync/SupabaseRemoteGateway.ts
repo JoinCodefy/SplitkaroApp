@@ -48,6 +48,7 @@ export class SupabaseRemoteGateway implements RemoteSyncGateway {
       p_invite_token_hash: input.invite.tokenHash,
       p_invite_code_hint: input.invite.codeHint,
       p_invite_expires_at: input.invite.expiresAt,
+      p_owner_member_count: Math.max(1, input.ownerMember.memberCount ?? 1),
     });
 
     if (error) throw new Error(error.message);
@@ -161,6 +162,7 @@ export class SupabaseRemoteGateway implements RemoteSyncGateway {
       p_status: member.status,
       p_expected_revision: expectedRevision,
       p_deleted: deleted,
+      p_member_count: Math.max(1, member.memberCount ?? 1),
     });
 
     if (error) throw new Error(error.message);

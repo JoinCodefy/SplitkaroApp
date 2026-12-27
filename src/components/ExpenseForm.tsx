@@ -66,7 +66,8 @@ interface ExpenseFormProps {
   onSubmit: (bundle: ExpenseBundle) => Promise<void>;
 }
 
-const VISIBLE_SPLIT_METHODS: SplitMethod[] = ['equal', 'exact', 'percentage', 'shares'];
+const FAMILY_SPLIT_METHODS: SplitMethod[] = ['equal', 'shares', 'exact', 'percentage'];
+const FRIENDS_SPLIT_METHODS: SplitMethod[] = ['equal', 'exact', 'shares', 'percentage'];
 
 export function ExpenseForm({
   groupId,
@@ -218,7 +219,8 @@ export function ExpenseForm({
     if (nextMethod === 'shares') {
       const next: Record<string, string> = {};
       for (const m of members) {
-        next[m.id] = includedMap[m.id] ? '1' : '0';
+        const defaultShares = isFamilyGroup ? Math.max(1, m.memberCount || 1) : 1;
+        next[m.id] = includedMap[m.id] ? String(defaultShares) : '0';
       }
       setShareInputMap(next);
     } else if (nextMethod === 'percentage') {
@@ -361,6 +363,18 @@ export function ExpenseForm({
     preferences.language === 'hi' ? currentCatMeta.defaultTitleHi : currentCatMeta.defaultTitleEn;
   const isCustomRequired = category === 'other';
 
+  const visibleSplitMethods = isFamilyGroup ? FAMILY_SPLIT_METHODS : FRIENDS_SPLIT_METHODS;
+  const totalActiveShares =
+    splitMethod === 'shares'
+      ? participantInputs.reduce((acc, p) => acc + (p.included && p.shareValue > 0 ? p.shareValue : 0), 0)
+      : 0;
+  const splitHintText =
+    splitMethod === 'shares' && isFamilyGroup
+      ? t.expenseForm.byMembersTip
+      : splitMethod === 'exact' || splitMethod === 'unequal'
+        ? t.expenseForm.exactTip
+        : t.expenseForm.excludeTip;
+
   return (
     <View style={styles.container}>
       {formError ? (
@@ -433,6 +447,7 @@ export function ExpenseForm({
           {ORDERED_EXPENSE_CATEGORIES.map((cat) => {
             const meta = EXPENSE_CATEGORY_META[cat];
             const selected = category === cat;
+
             return (
               <ScalePressable
                 key={cat}
@@ -513,6 +528,7 @@ export function ExpenseForm({
           <View style={styles.memberPills}>
             {members.map((m) => {
               const selected = singlePayerId === m.id;
+
               return (
                 <ScalePressable
                   key={m.id}
@@ -582,6 +598,15 @@ export function ExpenseForm({
               color={palette.primary}
               backgroundColor={palette.primarySoft}
             />
+          ) : splitMethod === 'shares' &&
+            amountMinor > 0 &&
+            totalActiveShares > 0 &&
+            splitPreview?.ok ? (
+            <Badge
+              label={`${formatMoney(Math.floor(amountMinor / totalActiveShares), currency, { omitZeroDecimals: true })} / ${isFamilyGroup ? 'person' : 'share'} (${totalActiveShares})`}
+              color={palette.primary}
+              backgroundColor={palette.primarySoft}
+            />
           ) : null}
         </View>
 
@@ -589,11 +614,24 @@ export function ExpenseForm({
           palette={palette}
           value={splitMethod === 'unequal' ? 'exact' : splitMethod}
           onChange={handleMethodChange}
-          options={VISIBLE_SPLIT_METHODS.map((m) => ({
+          options={visibleSplitMethods.map((m) => ({
             id: m,
-            label: t.splitMethods[m],
+            label: m === 'shares' && isFamilyGroup ? t.splitMethods.byMembers : t.splitMethods[m],
           }))}
         />
+
+        <View
+          style={{
+            marginTop: AppSpacing.sm,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderRadius: AppRadius.sm,
+            backgroundColor: palette.surfaceMuted,
+          }}>
+          <Text style={{ color: palette.textSecondary, fontSize: 12, lineHeight: 17 }}>
+            {splitHintText}
+          </Text>
+        </View>
 
         <View style={{ marginTop: AppSpacing.md, gap: AppSpacing.sm }}>
           {members.map((m) => {

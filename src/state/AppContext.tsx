@@ -73,7 +73,8 @@ interface AppContextValue {
     currency: CurrencyCode;
     allowMemberEditAll: boolean;
     ownerDisplayName?: string;
-    friendNames: string[];
+    ownerMemberCount?: number;
+    friendNames: (string | { displayName: string; memberCount?: number })[];
   }) => Promise<GroupRecord>;
 
   updateGroup: (
@@ -85,10 +86,14 @@ interface AppContextValue {
   rotateInvite: (groupId: string) => Promise<GroupInviteRecord>;
   revokeInvites: (groupId: string) => Promise<void>;
 
-  addMember: (groupId: string, displayName: string) => Promise<GroupMemberRecord>;
+  addMember: (
+    groupId: string,
+    displayName: string,
+    memberCount?: number,
+  ) => Promise<GroupMemberRecord>;
   updateMember: (
     member: GroupMemberRecord,
-    patch: Partial<Pick<GroupMemberRecord, 'displayName' | 'role'>>,
+    patch: Partial<Pick<GroupMemberRecord, 'displayName' | 'role' | 'memberCount'>>,
   ) => Promise<void>;
   removeMember: (member: GroupMemberRecord) => Promise<void>;
 
@@ -369,7 +374,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       currency: CurrencyCode;
       allowMemberEditAll: boolean;
       ownerDisplayName?: string;
-      friendNames: string[];
+      ownerMemberCount?: number;
+      friendNames: (string | { displayName: string; memberCount?: number })[];
     }) => {
       const guest = identity ?? (await ensureGuestSession(repo)).identity;
       const tokenPair = await generateInviteTokenPair();
@@ -382,6 +388,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         preferences.displayName.trim() ||
         (input.type === 'family' ? 'Our Family' : 'You');
 
+      const initialParticipants = input.friendNames
+        .map((entry) =>
+          typeof entry === 'string'
+            ? { displayName: entry.trim(), memberCount: 1 }
+            : {
+                displayName: entry.displayName.trim(),
+                memberCount: Math.max(1, entry.memberCount ?? 1),
+              },
+        )
+        .filter((e) => Boolean(e.displayName))
+        .map((e) => ({
+          memberId: generateUuid(),
+          displayName: e.displayName,
+          memberCount: e.memberCount,
+        }));
+
       const result = await repo.createGroupOfflineFirst({
         groupId,
         name: input.name,
@@ -390,16 +412,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ownerUserId: guest.userId,
         ownerMemberId,
         ownerDisplayName: resolvedOwnerName,
+        ownerMemberCount: Math.max(1, input.ownerMemberCount ?? 1),
         allowMemberEditAll: input.allowMemberEditAll,
         inviteId,
         inviteTokenHash: tokenPair.tokenHash,
         inviteRawTokenLocal: tokenPair.rawToken,
         inviteCodeHint: tokenPair.codeHint,
         inviteExpiresAt: expiresAt,
-        initialFriendNames: input.friendNames
-          .map((n) => n.trim())
-          .filter(Boolean)
-          .map((displayName) => ({ memberId: generateUuid(), displayName })),
+        initialFriendNames: initialParticipants,
       });
 
       await loadLocalSnapshot(guest.userId);
@@ -479,7 +499,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addMember = useCallback(
-    async (groupId: string, displayName: string) => {
+    async (groupId: string, displayName: string, memberCount = 1) => {
       const userId = identity?.userId ?? generateUuid();
       const actorMemberId = await findMyMemberId(groupId);
       const now = new Date().toISOString();
@@ -488,6 +508,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         groupId,
         userId: null,
         displayName: displayName.trim(),
+        memberCount: Math.max(1, memberCount),
         role: 'member',
         status: 'active',
         revision: 1,
@@ -506,7 +527,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateMember = useCallback(
     async (
       member: GroupMemberRecord,
-      patch: Partial<Pick<GroupMemberRecord, 'displayName' | 'role'>>,
+      patch: Partial<Pick<GroupMemberRecord, 'displayName' | 'role' | 'memberCount'>>,
     ) => {
       const userId = identity?.userId ?? generateUuid();
       const actorMemberId = await findMyMemberId(member.groupId);
@@ -515,6 +536,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         {
           ...member,
           displayName: patch.displayName ? patch.displayName.trim() : member.displayName,
+          memberCount:
+            patch.memberCount !== undefined
+              ? Math.max(1, patch.memberCount)
+              : member.memberCount ?? 1,
           role: nextRole,
         },
         false,

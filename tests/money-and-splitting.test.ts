@@ -172,4 +172,38 @@ describe('Predefined Expense Descriptions & Group Modes', () => {
   it('exposes Friends and Family as the two primary trip/group modes', () => {
     expect(PRIMARY_GROUP_TYPES).toEqual(['friends', 'family']);
   });
+
+  it('supports Sharma Family (3) vs Verma Family (4) proportional headcount and veg/non-veg exact splits', () => {
+    // Common buffet ₹2100 split by headcount (3 vs 4) -> ₹900 Sharma, ₹1200 Verma
+    const byMembers = calculateExpenseSplits(210000, 'shares', [
+      { memberId: 'sharma', included: true, shareValue: 3 },
+      { memberId: 'verma', included: true, shareValue: 4 },
+    ]);
+    expect(byMembers.ok).toBe(true);
+    if (byMembers.ok) {
+      expect(byMembers.splits.map((s) => s.owedMinor)).toEqual([90000, 120000]);
+    }
+
+    // Single ₹700 bill where Sharma ate ₹200 Veg and Verma ate ₹500 Non-Veg
+    const exactFood = calculateExpenseSplits(70000, 'exact', [
+      { memberId: 'sharma', included: true, shareValue: 20000 },
+      { memberId: 'verma', included: true, shareValue: 50000 },
+    ]);
+    expect(exactFood.ok).toBe(true);
+    if (exactFood.ok) {
+      expect(exactFood.splits.map((s) => s.owedMinor)).toEqual([20000, 50000]);
+    }
+
+    // Only 1 of 4 friends bought an item paid by another friend (3 excluded)
+    const onlyOne = calculateExpenseSplits(50000, 'equal', [
+      { memberId: 'amit', included: false, shareValue: 0 },
+      { memberId: 'rohan', included: true, shareValue: 1 },
+      { memberId: 'priya', included: false, shareValue: 0 },
+      { memberId: 'neha', included: false, shareValue: 0 },
+    ]);
+    expect(onlyOne.ok).toBe(true);
+    if (onlyOne.ok) {
+      expect(onlyOne.splits.map((s) => s.owedMinor)).toEqual([0, 50000, 0, 0]);
+    }
+  });
 });

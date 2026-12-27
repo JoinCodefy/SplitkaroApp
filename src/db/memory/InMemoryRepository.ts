@@ -91,7 +91,7 @@ export class InMemoryRepository implements LocalRepository {
   }
 
   async getSchemaVersion(): Promise<number> {
-    return 2;
+    return 3;
   }
 
   async getMetadata(key: string): Promise<string | null> {
@@ -140,12 +140,15 @@ export class InMemoryRepository implements LocalRepository {
           m.deletedAt === null &&
           (includeRemoved || m.status === 'active'),
       )
+      .map((m) => ({ ...m, memberCount: Math.max(1, m.memberCount ?? 1) }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   async listAllMembers(): Promise<GroupMemberRecord[]> {
     await this.init();
-    return Array.from(this.members.values()).filter((m) => m.deletedAt === null);
+    return Array.from(this.members.values())
+      .filter((m) => m.deletedAt === null)
+      .map((m) => ({ ...m, memberCount: Math.max(1, m.memberCount ?? 1) }));
   }
 
   async listExpenses(groupId: string, includeDeleted = false): Promise<ExpenseBundle[]> {
@@ -216,6 +219,7 @@ export class InMemoryRepository implements LocalRepository {
       groupId: group.id,
       userId: input.ownerUserId,
       displayName: input.ownerDisplayName.trim() || 'Guest',
+      memberCount: Math.max(1, input.ownerMemberCount ?? 1),
       role: 'owner',
       status: 'active',
       revision: 1,
@@ -288,6 +292,7 @@ export class InMemoryRepository implements LocalRepository {
         groupId: group.id,
         userId: null,
         displayName: cleanName,
+        memberCount: Math.max(1, f.memberCount ?? 1),
         role: 'member',
         status: 'active',
         revision: 1,

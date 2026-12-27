@@ -376,6 +376,7 @@ class SimulatedAuthoritativeBackend {
           groupId: group.id,
           userId,
           displayName: displayName.trim() || 'Guest',
+          memberCount: 1,
           role: 'member',
           status: 'active',
           revision: 1,

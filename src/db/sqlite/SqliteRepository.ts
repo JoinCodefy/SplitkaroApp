@@ -72,6 +72,7 @@ interface MemberRow {
   group_id: string;
   user_id: string | null;
   display_name: string;
+  member_count?: number;
   role: string;
   status: string;
   revision: number;
@@ -198,6 +199,7 @@ function mapMember(row: MemberRow): GroupMemberRecord {
     groupId: row.group_id,
     userId: row.user_id,
     displayName: row.display_name,
+    memberCount: Math.max(1, Number(row.member_count ?? 1)),
     role: row.role as MemberRole,
     status: row.status as MemberStatus,
     revision: row.revision,
@@ -595,6 +597,7 @@ export class SqliteRepository implements LocalRepository {
       groupId: input.groupId,
       userId: input.ownerUserId,
       displayName: input.ownerDisplayName.trim() || 'Guest',
+      memberCount: Math.max(1, input.ownerMemberCount ?? 1),
       role: 'owner',
       status: 'active',
       revision: 1,
@@ -639,9 +642,17 @@ export class SqliteRepository implements LocalRepository {
 
       await this.driver.runAsync(
         `INSERT INTO group_members (
-          id, group_id, user_id, display_name, role, status, revision, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, 'owner', 'active', 1, ?, ?, NULL);`,
-        [ownerMember.id, group.id, ownerMember.userId, ownerMember.displayName, now, now],
+          id, group_id, user_id, display_name, member_count, role, status, revision, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, 'owner', 'active', 1, ?, ?, NULL);`,
+        [
+          ownerMember.id,
+          group.id,
+          ownerMember.userId,
+          ownerMember.displayName,
+          ownerMember.memberCount,
+          now,
+          now,
+        ],
       );
 
       await this.driver.runAsync(
@@ -699,6 +710,7 @@ export class SqliteRepository implements LocalRepository {
           groupId: group.id,
           userId: null,
           displayName: cleanName,
+          memberCount: Math.max(1, friend.memberCount ?? 1),
           role: 'member',
           status: 'active',
           revision: 1,
@@ -708,9 +720,9 @@ export class SqliteRepository implements LocalRepository {
         };
         await this.driver.runAsync(
           `INSERT INTO group_members (
-            id, group_id, user_id, display_name, role, status, revision, created_at, updated_at, deleted_at
-          ) VALUES (?, ?, NULL, ?, 'member', 'active', 1, ?, ?, NULL);`,
-          [friendMember.id, group.id, friendMember.displayName, now, now],
+            id, group_id, user_id, display_name, member_count, role, status, revision, created_at, updated_at, deleted_at
+          ) VALUES (?, ?, NULL, ?, ?, 'member', 'active', 1, ?, ?, NULL);`,
+          [friendMember.id, group.id, friendMember.displayName, friendMember.memberCount, now, now],
         );
         await this.enqueueOutboxSql({
           entityType: 'member',
@@ -889,6 +901,7 @@ export class SqliteRepository implements LocalRepository {
     const nextRevision = isNew ? 1 : member.revision + 1;
     const nextMember: GroupMemberRecord = {
       ...member,
+      memberCount: Math.max(1, member.memberCount ?? 1),
       revision: nextRevision,
       updatedAt: now,
       createdAt: isNew ? now : member.createdAt,
@@ -897,10 +910,11 @@ export class SqliteRepository implements LocalRepository {
     await this.driver.withTransactionAsync(async () => {
       await this.driver.runAsync(
         `INSERT INTO group_members (
-          id, group_id, user_id, display_name, role, status, revision, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          id, group_id, user_id, display_name, member_count, role, status, revision, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           display_name = excluded.display_name,
+          member_count = excluded.member_count,
           role = excluded.role,
           status = excluded.status,
           revision = excluded.revision,
@@ -911,6 +925,7 @@ export class SqliteRepository implements LocalRepository {
           nextMember.groupId,
           nextMember.userId,
           nextMember.displayName,
+          nextMember.memberCount,
           nextMember.role,
           nextMember.status,
           nextMember.revision,
@@ -1336,11 +1351,12 @@ export class SqliteRepository implements LocalRepository {
     await this.init();
     await this.driver.runAsync(
       `INSERT INTO group_members (
-        id, group_id, user_id, display_name, role, status, revision, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, group_id, user_id, display_name, member_count, role, status, revision, created_at, updated_at, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         user_id = excluded.user_id,
         display_name = excluded.display_name,
+        member_count = excluded.member_count,
         role = excluded.role,
         status = excluded.status,
         revision = excluded.revision,
@@ -1351,6 +1367,7 @@ export class SqliteRepository implements LocalRepository {
         member.groupId,
         member.userId,
         member.displayName,
+        Math.max(1, member.memberCount ?? 1),
         member.role,
         member.status,
         member.revision,

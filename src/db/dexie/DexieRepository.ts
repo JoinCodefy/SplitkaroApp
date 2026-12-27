@@ -63,6 +63,30 @@ class SplitKaroDexieDb extends Dexie {
       sync_outbox: 'mutationId, entityType, entityId, groupId, status, nextRetryAt, createdAt',
       sync_metadata: 'key, updatedAt',
     });
+
+    this.version(3)
+      .stores({
+        groups: 'id, updatedAt, deletedAt',
+        group_invites: 'id, groupId, tokenHash, revokedAt, createdAt',
+        group_members: 'id, groupId, userId, status, deletedAt',
+        expenses: 'id, groupId, expenseDate, updatedAt, deletedAt',
+        expense_payers: 'id, expenseId, groupId, memberId',
+        expense_splits: 'id, expenseId, groupId, memberId',
+        settlements: 'id, groupId, settledAt, updatedAt, deletedAt',
+        activity_logs: 'id, groupId, createdAt',
+        sync_outbox: 'mutationId, entityType, entityId, groupId, status, nextRetryAt, createdAt',
+        sync_metadata: 'key, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('group_members')
+          .toCollection()
+          .modify((member: Partial<GroupMemberRecord>) => {
+            if (!member.memberCount || member.memberCount < 1) {
+              member.memberCount = 1;
+            }
+          });
+      });
   }
 }
 
@@ -131,16 +155,20 @@ export class DexieRepository implements LocalRepository {
   async listMembers(groupId: string, includeRemoved = false): Promise<GroupMemberRecord[]> {
     await this.init();
     const rows = await this.db.group_members.where('groupId').equals(groupId).toArray();
-    const filtered = rows.filter((m) =>
-      includeRemoved ? m.deletedAt === null : m.status === 'active' && m.deletedAt === null,
-    );
+    const filtered = rows
+      .filter((m) =>
+        includeRemoved ? m.deletedAt === null : m.status === 'active' && m.deletedAt === null,
+      )
+      .map((m) => ({ ...m, memberCount: Math.max(1, m.memberCount ?? 1) }));
     return filtered.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   async listAllMembers(): Promise<GroupMemberRecord[]> {
     await this.init();
     const rows = await this.db.group_members.toArray();
-    return rows.filter((m) => m.deletedAt === null);
+    return rows
+      .filter((m) => m.deletedAt === null)
+      .map((m) => ({ ...m, memberCount: Math.max(1, m.memberCount ?? 1) }));
   }
 
   async listExpenses(groupId: string, includeDeleted = false): Promise<ExpenseBundle[]> {
@@ -237,6 +265,7 @@ export class DexieRepository implements LocalRepository {
       groupId: input.groupId,
       userId: input.ownerUserId,
       displayName: input.ownerDisplayName.trim() || 'Guest',
+      memberCount: Math.max(1, input.ownerMemberCount ?? 1),
       role: 'owner',
       status: 'active',
       revision: 1,
@@ -318,6 +347,7 @@ export class DexieRepository implements LocalRepository {
             groupId: group.id,
             userId: null,
             displayName: cleanName,
+            memberCount: Math.max(1, friend.memberCount ?? 1),
             role: 'member',
             status: 'active',
             revision: 1,

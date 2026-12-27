@@ -64,7 +64,7 @@ async function runRepositoryContractSuite(label: string, createRepo: () => Promi
     it('runs migrations cleanly and persists offline group, members, expense, settlement, and outbox atomically', async () => {
       const repo = await createRepo();
       await repo.init();
-      expect(await repo.getSchemaVersion()).toBeGreaterThanOrEqual(2);
+      expect(await repo.getSchemaVersion()).toBeGreaterThanOrEqual(3);
 
       const userId = generateUuid();
       const groupId = generateUuid();
@@ -81,13 +81,14 @@ async function runRepositoryContractSuite(label: string, createRepo: () => Promi
         ownerUserId: userId,
         ownerMemberId,
         ownerDisplayName: 'Nitin',
+        ownerMemberCount: 3,
         allowMemberEditAll: true,
         inviteId,
         inviteTokenHash: pair.tokenHash,
         inviteRawTokenLocal: pair.rawToken,
         inviteCodeHint: pair.codeHint,
         inviteExpiresAt: '2027-01-31T00:00:00.000Z',
-        initialFriendNames: [{ memberId: friendId, displayName: 'Aarav' }],
+        initialFriendNames: [{ memberId: friendId, displayName: 'Aarav', memberCount: 4 }],
       });
 
       expect(created.group.name).toBe('Manali Roadtrip');
@@ -95,6 +96,8 @@ async function runRepositoryContractSuite(label: string, createRepo: () => Promi
       expect(groups).toHaveLength(1);
       const members = await repo.listMembers(groupId);
       expect(members).toHaveLength(2);
+      expect(members.find((m) => m.id === ownerMemberId)?.memberCount).toBe(3);
+      expect(members.find((m) => m.id === friendId)?.memberCount).toBe(4);
 
       // Offline expense creation
       const expId = generateUuid();

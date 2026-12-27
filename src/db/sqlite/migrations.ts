@@ -146,4 +146,11 @@ export const SQLITE_MIGRATIONS: SqlMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_sqlite_outbox_status ON sync_outbox(status, next_retry_at, created_at);`,
     ],
   },
+  {
+    version: 3,
+    name: 'add_member_count_to_group_members',
+    statements: [
+      `ALTER TABLE group_members ADD COLUMN member_count INTEGER NOT NULL DEFAULT 1;`,
+    ],
+  },
 ];

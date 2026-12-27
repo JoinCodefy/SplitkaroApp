@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
   Button,
   Card,
@@ -16,6 +16,48 @@ import { CreateGroupFormSchema } from '@/domain/validation';
 import { useApp } from '@/state/AppContext';
 import { AppRadius, AppSpacing } from '@/theme/tokens';
 
+interface DraftParticipant {
+  displayName: string;
+  memberCount: number;
+}
+
+function StepperControl({
+  value,
+  onChange,
+  label,
+  palette,
+}: {
+  value: number;
+  onChange: (next: number) => void;
+  label: string;
+  palette: ReturnType<typeof useApp>['palette'];
+}) {
+  return (
+    <View style={styles.stepperGroup}>
+      <Text style={{ color: palette.textMuted, fontSize: 11, fontWeight: '700' }}>{label}</Text>
+      <View
+        style={[
+          styles.stepperBox,
+          { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+        ]}>
+        <Pressable
+          onPress={() => onChange(Math.max(1, value - 1))}
+          hitSlop={6}
+          style={styles.stepperBtn}>
+          <Ionicons name="remove" size={16} color={palette.text} />
+        </Pressable>
+        <Text style={[styles.stepperVal, { color: palette.text }]}>{value}</Text>
+        <Pressable
+          onPress={() => onChange(Math.min(50, value + 1))}
+          hitSlop={6}
+          style={styles.stepperBtn}>
+          <Ionicons name="add" size={16} color={palette.primary} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function CreateGroupScreen() {
   const router = useRouter();
   const { palette, t, preferences, createGroup, syncState, showToast } = useApp();
@@ -23,10 +65,12 @@ export default function CreateGroupScreen() {
   const [name, setName] = useState('');
   const [type, setType] = useState<'friends' | 'family'>('friends');
   const [ownerGroupName, setOwnerGroupName] = useState(preferences.displayName);
+  const [ownerMemberCount, setOwnerMemberCount] = useState(2);
   const [currency, setCurrency] = useState<CurrencyCode>('INR');
   const [allowMemberEditAll, setAllowMemberEditAll] = useState(true);
   const [participantDraft, setParticipantDraft] = useState('');
-  const [participantNames, setParticipantNames] = useState<string[]>([]);
+  const [participantCountDraft, setParticipantCountDraft] = useState(2);
+  const [participants, setParticipants] = useState<DraftParticipant[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -35,10 +79,14 @@ export default function CreateGroupScreen() {
   const handleAddParticipant = () => {
     const clean = participantDraft.trim();
     if (!clean) return;
-    if (!participantNames.some((f) => f.toLowerCase() === clean.toLowerCase())) {
-      setParticipantNames((prev) => [...prev, clean]);
+    if (!participants.some((f) => f.displayName.toLowerCase() === clean.toLowerCase())) {
+      setParticipants((prev) => [
+        ...prev,
+        { displayName: clean, memberCount: isFamily ? participantCountDraft : 1 },
+      ]);
     }
     setParticipantDraft('');
+    setParticipantCountDraft(2);
   };
 
   const handleCreate = async () => {
@@ -56,8 +104,14 @@ export default function CreateGroupScreen() {
     }
 
     const extraParticipants = participantDraft.trim()
-      ? [...participantNames, participantDraft.trim()]
-      : participantNames;
+      ? [
+          ...participants,
+          {
+            displayName: participantDraft.trim(),
+            memberCount: isFamily ? participantCountDraft : 1,
+          },
+        ]
+      : participants;
 
     setSaving(true);
     try {
@@ -67,6 +121,7 @@ export default function CreateGroupScreen() {
         currency: parsed.data.currency,
         allowMemberEditAll: parsed.data.allowMemberEditAll,
         ownerDisplayName: ownerGroupName.trim() || undefined,
+        ownerMemberCount: isFamily ? ownerMemberCount : 1,
         friendNames: extraParticipants,
       });
       showToast(`Created "${group.name}"`);
@@ -170,15 +225,29 @@ export default function CreateGroupScreen() {
               autoFocus
             />
 
-            <InputField
-              palette={palette}
-              label={isFamily ? t.createGroup.yourFamilyLabel : t.createGroup.yourNameLabel}
-              placeholder={
-                isFamily ? t.createGroup.yourFamilyPlaceholder : t.joinGroup.displayNameLabel
-              }
-              value={ownerGroupName}
-              onChangeText={setOwnerGroupName}
-            />
+            <View style={styles.ownerRow}>
+              <View style={{ flex: 1 }}>
+                <InputField
+                  palette={palette}
+                  label={isFamily ? t.createGroup.yourFamilyLabel : t.createGroup.yourNameLabel}
+                  placeholder={
+                    isFamily ? t.createGroup.yourFamilyPlaceholder : t.joinGroup.displayNameLabel
+                  }
+                  value={ownerGroupName}
+                  onChangeText={setOwnerGroupName}
+                />
+              </View>
+              {isFamily ? (
+                <View style={{ paddingTop: 2 }}>
+                  <StepperControl
+                    value={ownerMemberCount}
+                    onChange={setOwnerMemberCount}
+                    label={t.createGroup.membersCountLabel}
+                    palette={palette}
+                  />
+                </View>
+              ) : null}
+            </View>
           </View>
 
           <Text style={[styles.label, { color: palette.textSecondary }]}>
@@ -234,6 +303,14 @@ export default function CreateGroupScreen() {
                 },
               ]}
             />
+            {isFamily ? (
+              <StepperControl
+                value={participantCountDraft}
+                onChange={setParticipantCountDraft}
+                label={t.createGroup.membersCountLabel}
+                palette={palette}
+              />
+            ) : null}
             <Button
               palette={palette}
               title={t.common.add}
@@ -242,18 +319,22 @@ export default function CreateGroupScreen() {
             />
           </View>
 
-          {participantNames.length > 0 ? (
+          {participants.length > 0 ? (
             <View style={styles.friendsList}>
-              {participantNames.map((fn) => (
+              {participants.map((p) => (
                 <ScalePressable
-                  key={fn}
-                  onPress={() => setParticipantNames((prev) => prev.filter((x) => x !== fn))}
+                  key={p.displayName}
+                  onPress={() =>
+                    setParticipants((prev) =>
+                      prev.filter((x) => x.displayName !== p.displayName),
+                    )
+                  }
                   style={[
                     styles.friendTag,
                     { backgroundColor: palette.primarySoft, borderColor: palette.primary },
                   ]}>
                   <Text style={{ color: palette.primary, fontWeight: '700', fontSize: 13 }}>
-                    {fn}
+                    {isFamily ? `${p.displayName} (${p.memberCount})` : p.displayName}
                   </Text>
                   <Ionicons name="close-circle" size={16} color={palette.primary} />
                 </ScalePressable>
@@ -315,6 +396,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 2,
   },
+  ownerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: AppSpacing.sm,
+  },
+  stepperGroup: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  stepperBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: AppRadius.md,
+    height: 48,
+    paddingHorizontal: 4,
+  },
+  stepperBtn: {
+    width: 28,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperVal: {
+    minWidth: 22,
+    textAlign: 'center',
+    fontWeight: '800',
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -329,7 +440,7 @@ const styles = StyleSheet.create({
   addRow: {
     flexDirection: 'row',
     gap: 8,
-    alignItems: 'center',
+    alignItems: 'flex-end',
   },
   friendInput: {
     flex: 1,

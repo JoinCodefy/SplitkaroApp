@@ -35,6 +35,7 @@ export const GroupMemberSchema = z.object({
   groupId: z.string().uuid(),
   userId: z.string().uuid().nullable(),
   displayName: z.string().trim().min(1).max(60),
+  memberCount: z.number().int().min(1).max(50).optional().default(1),
   role: z.enum(['owner', 'admin', 'member']),
   status: z.enum(['active', 'removed']),
   revision: z.number().int().min(1),
