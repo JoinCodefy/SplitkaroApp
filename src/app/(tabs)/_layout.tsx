@@ -22,12 +22,14 @@ function TabIcon({
   return (
     <View
       style={{
-        paddingHorizontal: 14,
-        paddingVertical: 4,
+        width: 52,
+        height: 30,
         borderRadius: AppRadius.full,
         backgroundColor: focused ? softBg : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
       }}>
-      <Ionicons name={focused ? focusedName : name} size={21} color={color} />
+      <Ionicons name={focused ? focusedName : name} size={22} color={color} />
     </View>
   );
 }
@@ -44,19 +46,29 @@ export default function TabsLayout() {
         headerTintColor: palette.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 18 },
         headerShadowVisible: false,
+        tabBarHideOnKeyboard: true,
+        tabBarLabelPosition: 'below-icon',
         tabBarStyle: {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
           borderTopWidth: 1,
-          height: 58 + tabBottomPad,
+          height: 64 + tabBottomPad,
           paddingBottom: tabBottomPad,
-          paddingTop: 6,
+          paddingTop: 4,
           ...(cardShadow(palette) as object),
+        },
+        tabBarItemStyle: {
+          paddingVertical: 2,
+          justifyContent: 'center',
+        },
+        tabBarIconStyle: {
+          width: 56,
+          height: 32,
+          marginBottom: 2,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '700',
-          marginTop: 2,
         },
         tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: palette.textMuted,
