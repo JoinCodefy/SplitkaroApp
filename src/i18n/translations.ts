@@ -259,6 +259,8 @@ export const translations = {
       dangerZone: 'Danger Zone',
       deleteGroup: 'Delete Group',
       confirmDeleteGroup: 'Delete this group for all members? Expenses will be archived with a deletion tombstone.',
+      deletedNoticeTitle: 'Group Deleted',
+      deletedNoticeSubtitle: 'This group was deleted by an admin and synced across devices.',
       saveChanges: 'Save Group Settings',
     },
     personalSettings: {
@@ -570,6 +572,8 @@ export const translations = {
       dangerZone: 'खतरनाक क्षेत्र',
       deleteGroup: 'ग्रुप हटाएं',
       confirmDeleteGroup: 'क्या सभी सदस्यों के लिए यह ग्रुप हटाना है?',
+      deletedNoticeTitle: 'ग्रुप हटाया गया',
+      deletedNoticeSubtitle: 'यह ग्रुप एडमिन द्वारा हटा दिया गया है और सभी डिवाइस पर सिंक हो गया है।',
       saveChanges: 'सेटिंग्स सहेजें',
     },
     personalSettings: {

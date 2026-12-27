@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, EmptyState, InputField, ScreenContainer } from '@/components/ui/Primitives';
 import { GROUP_TYPE_META, PRIMARY_GROUP_TYPES } from '@/domain/categories';
 import type { GroupSnapshot, GroupType } from '@/domain/types';
@@ -16,7 +16,7 @@ import { exportTextFile } from '@/utils/exportFile';
 export default function GroupSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { repo, palette, t, identity, updateGroup, deleteGroup } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, updateGroup, deleteGroup } = useApp();
 
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [name, setName] = useState('');
@@ -24,6 +24,7 @@ export default function GroupSettingsScreen() {
   const [allowMemberEditAll, setAllowMemberEditAll] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -42,10 +43,34 @@ export default function GroupSettingsScreen() {
     }, [loadData]),
   );
 
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      if (!id) return;
+      void repo.getGroupSnapshot(id).then((snap) => {
+        if (snap) setSnapshot(snap);
+      });
+    });
+  }, [id, repo, subscribeDataChanges]);
+
   if (!snapshot) {
     return (
       <ScreenContainer palette={palette}>
         <EmptyState palette={palette} icon="settings-outline" title={t.common.loading} subtitle="" />
+      </ScreenContainer>
+    );
+  }
+
+  if (snapshot.group.deletedAt) {
+    return (
+      <ScreenContainer palette={palette}>
+        <EmptyState
+          palette={palette}
+          icon="trash-outline"
+          title={t.groupSettings.deletedNoticeTitle}
+          subtitle={t.groupSettings.deletedNoticeSubtitle}
+          actionTitle={t.common.back}
+          onAction={() => router.replace('/(tabs)')}
+        />
       </ScreenContainer>
     );
   }
@@ -90,28 +115,14 @@ export default function GroupSettingsScreen() {
     );
   };
 
-  const handleDeleteGroup = () => {
-    const runDelete = async () => {
-      setSaving(true);
-      try {
-        await deleteGroup(group);
-        router.replace('/(tabs)');
-      } finally {
-        setSaving(false);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.confirm(t.groupSettings.confirmDeleteGroup)) {
-        void runDelete();
-      }
-      return;
+  const handleDeleteGroup = async () => {
+    setSaving(true);
+    try {
+      await deleteGroup(group);
+      router.replace('/(tabs)');
+    } finally {
+      setSaving(false);
     }
-
-    Alert.alert(t.groupSettings.deleteGroup, t.groupSettings.confirmDeleteGroup, [
-      { text: t.common.cancel, style: 'cancel' },
-      { text: t.common.delete, style: 'destructive', onPress: () => void runDelete() },
-    ]);
   };
 
   return (
@@ -219,14 +230,41 @@ export default function GroupSettingsScreen() {
             <Text style={[styles.sectionTitle, { color: palette.negative }]}>
               {t.groupSettings.dangerZone}
             </Text>
-            <Button
-              palette={palette}
-              title={t.groupSettings.deleteGroup}
-              icon="trash-outline"
-              variant="danger"
-              loading={saving}
-              onPress={handleDeleteGroup}
-            />
+            {confirmingDelete ? (
+              <View style={{ gap: AppSpacing.sm }}>
+                <Text style={{ color: palette.textSecondary, fontSize: 13, lineHeight: 19 }}>
+                  {t.groupSettings.confirmDeleteGroup}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: AppSpacing.sm }}>
+                  <Button
+                    palette={palette}
+                    title={t.common.cancel}
+                    variant="outline"
+                    disabled={saving}
+                    onPress={() => setConfirmingDelete(false)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    palette={palette}
+                    title={t.common.delete}
+                    icon="trash-outline"
+                    variant="danger"
+                    loading={saving}
+                    onPress={() => void handleDeleteGroup()}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ) : (
+              <Button
+                palette={palette}
+                title={t.groupSettings.deleteGroup}
+                icon="trash-outline"
+                variant="danger"
+                loading={saving}
+                onPress={() => setConfirmingDelete(true)}
+              />
+            )}
           </Card>
         ) : null}
       </View>

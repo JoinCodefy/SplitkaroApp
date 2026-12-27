@@ -297,6 +297,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         msg = isHi
           ? `${actor} ने ${addedName} को जोड़ा · ${gName}`
           : `${actor} added ${addedName} · ${gName}`;
+      } else if (latest.action === 'group_deleted') {
+        const deletedName = latest.payload.name ? String(latest.payload.name) : gName;
+        msg = isHi
+          ? `${actor} ने ग्रुप "${deletedName}" हटा दिया`
+          : `${actor} deleted group "${deletedName}"`;
       }
 
       showToast(msg);
@@ -564,7 +569,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const actorMemberId = await findMyMemberId(group.id);
       await repo.saveGroupUpdate(group, userId, actorMemberId, true);
       await loadLocalSnapshot(identity?.userId ?? null);
-      void syncEngine.syncAll(false);
+      await syncEngine.syncAll(true);
     },
     [findMyMemberId, identity?.userId, loadLocalSnapshot, repo, syncEngine],
   );

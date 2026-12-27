@@ -662,5 +662,13 @@ describe('Multi-User Sync, Idempotency, Conflicts, Tombstones, Invite Auth & RLS
     await expect(
       gatewayC.joinGroupByInvite(tokenPair.rawToken, 'Blocked', generateUuid()),
     ).rejects.toThrow(/Too many invite attempts/i);
+
+    // 8. Group soft-deletion tombstone propagation to all other members
+    const activeGroupOnA = (await repoA.getGroup(groupId))!;
+    await repoA.saveGroupUpdate(activeGroupOnA, userA, memberAId, true);
+    await syncA.syncAll(true);
+    await syncB.syncAll(true);
+    expect(await repoA.listGroups(false)).toHaveLength(0);
+    expect(await repoB.listGroups(false)).toHaveLength(0);
   });
 });

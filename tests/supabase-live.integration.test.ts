@@ -114,5 +114,31 @@ describe.skipIf(!hasLiveSupabase)('Live Supabase Anonymous Auth, RPC & RLS Integ
     };
     expect(pullPayload.expenses?.some((e) => e.id === expenseId)).toBe(true);
     expect(pullPayload.activity_logs?.some((a) => a.action === 'expense_created')).toBe(true);
+
+    // User A deletes the group; User B stops seeing it in list_my_groups_rpc and sees deleted_at in pull_group_delta_rpc
+    const delGroup = await clientA.rpc('update_group_rpc', {
+      p_mutation_id: generateUuid(),
+      p_group_id: groupId,
+      p_name: 'Live Integration Group',
+      p_type: 'trip',
+      p_currency: 'INR',
+      p_allow_member_edit_all: true,
+      p_expected_revision: 1,
+      p_deleted: true,
+    });
+    expect(delGroup.error).toBeNull();
+
+    const myGroupsAfterDelete = await clientB.rpc('list_my_groups_rpc');
+    expect(myGroupsAfterDelete.error).toBeNull();
+    const listAfter = Array.isArray(myGroupsAfterDelete.data) ? myGroupsAfterDelete.data : [];
+    expect(listAfter.some((g: { id: string }) => g.id === groupId)).toBe(false);
+
+    const pullAfterDelete = await clientB.rpc('pull_group_delta_rpc', {
+      p_group_id: groupId,
+      p_since: '1970-01-01T00:00:00.000Z',
+    });
+    expect(pullAfterDelete.error).toBeNull();
+    const deletedPayload = pullAfterDelete.data as { group?: { deleted_at?: string | null } };
+    expect(deletedPayload.group?.deleted_at).toBeTruthy();
   });
 });

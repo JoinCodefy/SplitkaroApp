@@ -341,18 +341,41 @@ export class SyncEngine {
   async pullAllGroups(): Promise<void> {
     const remoteGroups = await this.gateway.listMyGroups();
     const localGroups = await this.repo.listGroups(false);
+    const remoteIds = new Set(remoteGroups.map((g) => g.id));
 
-    const groupIds = new Set<string>();
-    for (const g of remoteGroups) groupIds.add(g.id);
-    for (const g of localGroups) {
-      // Only pull groups that are either on remote or already had a server cursor
-      if (remoteGroups.some((rg) => rg.id === g.id)) {
-        groupIds.add(g.id);
-      }
+    for (const rg of remoteGroups) {
+      await this.pullGroup(rg.id);
     }
 
-    for (const groupId of groupIds) {
-      await this.pullGroup(groupId);
+    // Also sync local active groups missing from listMyGroups if they already synced with server:
+    // listMyGroups only returns non-deleted groups, so deleted groups (or removed memberships)
+    // must still be pulled once to receive their tombstone from the server.
+    const pendingOutbox = await this.repo.listOutbox(['pending', 'in_flight', 'failed', 'conflict']);
+    const pendingCreateIds = new Set(
+      pendingOutbox.filter((o) => o.operation === 'create_group').map((o) => o.groupId),
+    );
+
+    for (const local of localGroups) {
+      if (remoteIds.has(local.id) || pendingCreateIds.has(local.id)) continue;
+      const cursor = await this.repo.getMetadata(groupCursorKey(local.id));
+      if (!cursor) continue;
+
+      try {
+        await this.pullGroup(local.id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (msg.includes('not authorized') || msg.includes('not found') || msg.includes('42501')) {
+          const now = new Date().toISOString();
+          await this.repo.replaceLocalGroupFromServer({
+            ...local,
+            deletedAt: local.deletedAt ?? now,
+            updatedAt: now,
+          });
+          this.emitDataChanged();
+        } else {
+          throw err;
+        }
+      }
     }
   }
 

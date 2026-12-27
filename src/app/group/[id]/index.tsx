@@ -98,6 +98,21 @@ export default function GroupDetailsScreen() {
     );
   }
 
+  if (snapshot.group.deletedAt) {
+    return (
+      <ScreenContainer palette={palette}>
+        <EmptyState
+          palette={palette}
+          icon="trash-outline"
+          title={t.groupSettings.deletedNoticeTitle}
+          subtitle={t.groupSettings.deletedNoticeSubtitle}
+          actionTitle={t.common.back}
+          onAction={() => router.replace('/(tabs)')}
+        />
+      </ScreenContainer>
+    );
+  }
+
   const { group, members, expenses, settlements } = snapshot;
   const report = calculateGroupBalances(group.currency, members, expenses, settlements);
   const myMember =
