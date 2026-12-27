@@ -1,7 +1,8 @@
 import NetInfo from '@react-native-community/netinfo';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, useColorScheme } from 'react-native';
+import { AppState, Platform, useColorScheme } from 'react-native';
 import { getLocalRepository, type LocalRepository } from '@/db';
+import { formatMoney } from '@/domain/money';
 import { calculateGroupBalances, type GroupBalanceReport } from '@/domain/settlement';
 import type {
   ActivityLogRecord,
@@ -27,6 +28,12 @@ import { SyncEngine, type SyncStateSnapshot } from '@/sync/SyncEngine';
 import { DarkPalette, LightPalette, type AppPalette } from '@/theme/tokens';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
 import { triggerHaptic } from '@/utils/haptics';
+import {
+  type BrowserNotificationPermissionState,
+  getBrowserNotificationPermission,
+  requestBrowserNotificationPermission,
+  showBrowserNotification,
+} from '@/utils/notifications';
 
 const PREFS_KEY = 'app_preferences_v1';
 
@@ -55,7 +62,10 @@ interface AppContextValue {
   groups: GroupOverviewItem[];
   recentActivity: ActivityLogRecord[];
   syncState: SyncStateSnapshot;
+  subscribeDataChanges: (listener: () => void) => () => void;
   supabaseConfigured: boolean;
+  browserNotifStatus: BrowserNotificationPermissionState;
+  enableBrowserNotifications: () => Promise<BrowserNotificationPermissionState>;
   toast: ToastMessage | null;
   showToast: (message: string, tone?: 'success' | 'error') => void;
 
@@ -131,8 +141,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [groups, setGroups] = useState<GroupOverviewItem[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityLogRecord[]>([]);
   const [syncState, setSyncState] = useState<SyncStateSnapshot>(() => syncEngine.getState());
+  const [browserNotifStatus, setBrowserNotifStatus] = useState<BrowserNotificationPermissionState>(() =>
+    getBrowserNotificationPermission(),
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const languageRef = useRef<LanguageCode>(DEFAULT_PREFS.language);
 
   const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
     if (toastTimerRef.current) {
@@ -151,6 +165,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     identityUserIdRef.current = identity?.userId ?? null;
   }, [identity?.userId]);
+
+  useEffect(() => {
+    languageRef.current = preferences.language;
+  }, [preferences.language]);
+
+  const enableBrowserNotifications = useCallback(async () => {
+    const next = await requestBrowserNotificationPermission();
+    setBrowserNotifStatus(next);
+    return next;
+  }, []);
+
+  const subscribeDataChanges = useCallback(
+    (listener: () => void) => syncEngine.subscribeDataChanges(listener),
+    [syncEngine],
+  );
 
   const loadLocalSnapshot = useCallback(
     async (userId: string | null) => {
@@ -216,6 +245,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const unsubActivity = syncEngine.subscribeRemoteActivity(({ group, members, logs }) => {
+      if (!active) return;
+      const myUserId = identityUserIdRef.current;
+      const externalLogs = logs.filter((l) => l.actorUserId !== myUserId);
+      if (externalLogs.length === 0) return;
+
+      const latest = externalLogs[0];
+      const actor =
+        members.find((m) => m.id === latest.actorMemberId)?.displayName ??
+        (latest.payload.display_name ? String(latest.payload.display_name) : 'Member');
+      const gName = group?.name ?? 'SplitKaro';
+      const cur = (latest.payload.currency as CurrencyCode | undefined) ?? group?.currency ?? 'INR';
+      const amtMinor =
+        typeof latest.payload.amount_minor === 'number' ? latest.payload.amount_minor : null;
+      const amtText = amtMinor !== null ? formatMoney(amtMinor, cur, { omitZeroDecimals: true }) : '';
+      const desc = latest.payload.description ? String(latest.payload.description) : '';
+      const isHi = languageRef.current === 'hi';
+
+      let msg = `${actor} updated ${gName}`;
+      if (latest.action === 'expense_created') {
+        msg = isHi
+          ? `${actor} ने "${desc}" (${amtText}) जोड़ा · ${gName}`
+          : `${actor} added "${desc}" (${amtText}) · ${gName}`;
+      } else if (latest.action === 'expense_updated') {
+        msg = isHi
+          ? `${actor} ने "${desc}" (${amtText}) अपडेट किया · ${gName}`
+          : `${actor} updated "${desc}" (${amtText}) · ${gName}`;
+      } else if (latest.action === 'expense_deleted') {
+        msg = isHi
+          ? `${actor} ने "${desc}" हटाया · ${gName}`
+          : `${actor} deleted "${desc}" · ${gName}`;
+      } else if (latest.action === 'settlement_recorded') {
+        msg = isHi
+          ? `${actor} ने ${amtText} का हिसाब दर्ज किया · ${gName}`
+          : `${actor} recorded settlement ${amtText} · ${gName}`;
+      } else if (latest.action === 'member_joined') {
+        const joinedName = latest.payload.display_name
+          ? String(latest.payload.display_name)
+          : actor;
+        msg = isHi
+          ? `${joinedName} ग्रुप "${gName}" में जुड़ गए`
+          : `${joinedName} joined "${gName}"`;
+      } else if (latest.action === 'member_added') {
+        const addedName = latest.payload.display_name
+          ? String(latest.payload.display_name)
+          : 'New member';
+        msg = isHi
+          ? `${actor} ने ${addedName} को जोड़ा · ${gName}`
+          : `${actor} added ${addedName} · ${gName}`;
+      }
+
+      showToast(msg);
+      showBrowserNotification(gName, msg, latest.id);
+    });
+
     async function bootstrap() {
       try {
         await repo.init();
@@ -239,6 +323,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
 
         identityUserIdRef.current = guest.identity.userId;
+        languageRef.current = prefs.language;
         setPreferences(prefs);
         setIdentity(guest.identity);
         await loadLocalSnapshot(guest.identity.userId);
@@ -249,7 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const online = Boolean(net.isConnected && net.isInternetReachable !== false);
         await syncEngine.setOnline(online);
         if (online) {
-          void syncEngine.syncAll(false);
+          void syncEngine.syncAll(Boolean(guest.previousLocalUserId));
         }
 
         void registerSupportedBackgroundSync(async () => {
@@ -279,22 +364,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const handleWebVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void syncEngine.syncAll(false);
+      }
+    };
+    const handleWebOnline = () => {
+      void syncEngine.setOnline(true);
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleWebVisibility);
+      window.addEventListener('focus', handleWebVisibility);
+      window.addEventListener('online', handleWebOnline);
+    }
+
     const interval = setInterval(() => {
       if (AppState.currentState === 'active') {
         void syncEngine.syncAll(false);
       }
-    }, 60_000);
+    }, 12_000);
 
     return () => {
       active = false;
       unsubState();
       unsubData();
+      unsubActivity();
       unsubNetInfo();
       appStateSub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleWebVisibility);
+        window.removeEventListener('focus', handleWebVisibility);
+        window.removeEventListener('online', handleWebOnline);
+      }
       clearInterval(interval);
       syncEngine.dispose();
     };
-  }, [loadLocalSnapshot, repo, syncEngine]);
+  }, [loadLocalSnapshot, repo, showToast, syncEngine]);
 
   const persistPrefs = useCallback(
     async (next: AppPreferences) => {
@@ -626,6 +732,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const guest = await ensureGuestSession(repo);
       setIdentity(guest.identity);
+      const readyRemote = await gateway.isReady();
+      if (!readyRemote) {
+        throw new Error(
+          'Unable to start a guest cloud session. Check internet access and make sure Anonymous Sign-Ins are enabled.',
+        );
+      }
 
       const cleanName = displayName.trim() || preferences.displayName.trim() || 'Guest';
       if (!preferences.displayName && cleanName !== 'Guest') {
@@ -671,7 +783,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       groups,
       recentActivity,
       syncState,
+      subscribeDataChanges,
       supabaseConfigured: isSupabaseConfigured(),
+      browserNotifStatus,
+      enableBrowserNotifications,
       toast,
       showToast,
       refreshAll,
@@ -705,6 +820,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       groups,
       recentActivity,
       syncState,
+      subscribeDataChanges,
+      browserNotifStatus,
+      enableBrowserNotifications,
       toast,
       showToast,
       refreshAll,

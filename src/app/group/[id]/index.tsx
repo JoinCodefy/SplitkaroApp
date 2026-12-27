@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SyncStatusPill } from '@/components/SyncStatusPill';
 import {
@@ -39,7 +39,7 @@ export default function GroupDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const navigation = useNavigation();
-  const { repo, palette, t, identity } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges } = useApp();
   const { isTiny } = useResponsiveLayout();
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,6 +57,12 @@ export default function GroupDetailsScreen() {
       void loadSnapshot();
     }, [loadSnapshot]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadSnapshot();
+    });
+  }, [subscribeDataChanges, loadSnapshot]);
 
   useLayoutEffect(() => {
     if (snapshot?.group.name) {

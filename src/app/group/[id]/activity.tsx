@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ActivityItemRow } from '@/components/ActivityItemRow';
 import { Card, EmptyState, ScreenContainer } from '@/components/ui/Primitives';
@@ -8,7 +8,7 @@ import { useApp } from '@/state/AppContext';
 
 export default function GroupActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t } = useApp();
+  const { repo, palette, t, subscribeDataChanges } = useApp();
 
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -28,6 +28,12 @@ export default function GroupActivityScreen() {
       void loadData();
     }, [loadData]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadData();
+    });
+  }, [subscribeDataChanges, loadData]);
 
   return (
     <ScreenContainer palette={palette}>

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import React, { useCallback, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar, Badge, Button, Card, InputField, ScreenContainer } from '@/components/ui/Primitives';
 import type { GroupMemberRecord, GroupRecord } from '@/domain/types';
@@ -10,7 +10,7 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 export default function MembersScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const navigation = useNavigation();
-  const { repo, palette, t, identity, addMember, updateMember, removeMember, showToast } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, addMember, updateMember, removeMember, showToast } = useApp();
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -35,6 +35,12 @@ export default function MembersScreen() {
       void loadData();
     }, [loadData]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadData();
+    });
+  }, [subscribeDataChanges, loadData]);
 
   useLayoutEffect(() => {
     navigation.setOptions({

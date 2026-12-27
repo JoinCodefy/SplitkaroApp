@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   Avatar,
@@ -21,7 +21,7 @@ import { generateUuid } from '@/utils/crypto';
 
 export default function SettlementScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, identity, saveSettlement, deleteSettlement, showToast } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, saveSettlement, deleteSettlement, showToast } = useApp();
   const { stackButtons } = useResponsiveLayout();
 
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
@@ -47,6 +47,12 @@ export default function SettlementScreen() {
       void loadData();
     }, [loadData]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadData();
+    });
+  }, [subscribeDataChanges, loadData]);
 
   if (!snapshot) {
     return (

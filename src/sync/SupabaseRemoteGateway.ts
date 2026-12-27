@@ -408,7 +408,8 @@ export class SupabaseRemoteGateway implements RemoteSyncGateway {
     }
 
     const groupSet = new Set(groupIds);
-    const channel = supabase.channel('splitkaro-realtime-groups');
+    const channelName = `splitkaro-rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const channel = supabase.channel(channelName);
 
     const handleChange = (payload: { new?: Record<string, unknown>; old?: Record<string, unknown> }) => {
       const row = payload.new ?? payload.old;

@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import {
@@ -19,27 +19,40 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 
 export default function InviteAndQrScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, rotateInvite, revokeInvites, showToast } = useApp();
+  const { repo, palette, t, syncState, syncNow, subscribeDataChanges, rotateInvite, revokeInvites, showToast } = useApp();
   const { width, stackButtons } = useResponsiveLayout();
   const qrSize = Math.min(200, Math.max(148, width - 136));
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [invites, setInvites] = useState<GroupInviteRecord[]>([]);
+  const [hasPendingSync, setHasPendingSync] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
-    const [g, inv] = await Promise.all([repo.getGroup(id), repo.listInvites(id)]);
+    const [g, inv, outbox] = await Promise.all([
+      repo.getGroup(id),
+      repo.listInvites(id),
+      repo.listOutbox(['pending', 'in_flight', 'failed']),
+    ]);
     setGroup(g);
     setInvites(inv);
+    setHasPendingSync(outbox.some((o) => o.groupId === id));
   }, [id, repo]);
 
   useFocusEffect(
     useCallback(() => {
       void loadData();
-    }, [loadData]),
+      void syncNow();
+    }, [loadData, syncNow]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadData();
+    });
+  }, [subscribeDataChanges, loadData]);
 
   const activeInvite = invites.find((i) => i.revokedAt === null) ?? null;
   const rawToken = activeInvite?.rawTokenLocal ?? null;
@@ -111,6 +124,23 @@ export default function InviteAndQrScreen() {
                   color="#FFFFFF"
                   backgroundColor="rgba(0,0,0,0.22)"
                 />
+                <View style={{ marginTop: 8 }}>
+                  <Badge
+                    label={
+                      syncState.status === 'syncing'
+                        ? t.invite.cloudSyncingBadge
+                        : hasPendingSync || !syncState.isOnline
+                          ? t.invite.cloudPendingBadge
+                          : t.invite.cloudReadyBadge
+                    }
+                    color="#FFFFFF"
+                    backgroundColor={
+                      hasPendingSync || !syncState.isOnline
+                        ? 'rgba(217, 119, 6, 0.9)'
+                        : 'rgba(0,0,0,0.24)'
+                    }
+                  />
+                </View>
                 <Text
                   selectable
                   style={[
@@ -119,6 +149,16 @@ export default function InviteAndQrScreen() {
                   ]}>
                   {shareUrl}
                 </Text>
+                {hasPendingSync ? (
+                  <Button
+                    palette={palette}
+                    title={t.common.syncNow}
+                    icon="sync-outline"
+                    variant="secondary"
+                    onPress={() => void syncNow().then(loadData)}
+                    style={{ marginTop: AppSpacing.md }}
+                  />
+                ) : null}
               </>
             ) : (
               <View style={styles.noticeBox}>

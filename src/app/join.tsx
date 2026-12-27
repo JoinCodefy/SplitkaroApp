@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, Card, InputField, ScreenContainer, useResponsiveLayout } from '@/components/ui/Primitives';
 import { parseInviteTokenFromInput } from '@/services/sharing/inviteLinks';
@@ -11,15 +11,13 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 export default function JoinGroupScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ token?: string; code?: string }>();
-  const { palette, t, preferences, syncState, joinGroupByToken } = useApp();
+  const { palette, t, preferences, syncState, joinGroupByToken, showToast } = useApp();
   const { width, stackButtons } = useResponsiveLayout();
 
-  const initialToken =
-    typeof params.token === 'string'
-      ? params.token
-      : typeof params.code === 'string'
-        ? params.code
-        : '';
+  const rawParamToken = Array.isArray(params.token)
+    ? params.token[0]
+    : params.token ?? (Array.isArray(params.code) ? params.code[0] : params.code);
+  const initialToken = typeof rawParamToken === 'string' ? rawParamToken : '';
 
   const [displayName, setDisplayName] = useState(preferences.displayName);
   const [editedToken, setEditedToken] = useState<string | null>(null);
@@ -28,10 +26,12 @@ export default function JoinGroupScreen() {
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
+  const scanLockRef = useRef(false);
 
   const handleToggleScan = async () => {
     setError(null);
     if (scanning) {
+      scanLockRef.current = false;
       setScanning(false);
       return;
     }
@@ -43,18 +43,21 @@ export default function JoinGroupScreen() {
         return;
       }
     }
+    scanLockRef.current = false;
     setScanning(true);
   };
 
   const handleJoin = async (overrideToken?: string) => {
     setError(null);
     if (!syncState.isOnline) {
+      scanLockRef.current = false;
       setError(t.joinGroup.requiresOnline);
       return;
     }
 
     const token = parseInviteTokenFromInput(overrideToken ?? tokenInput);
     if (!token) {
+      scanLockRef.current = false;
       setError(t.joinGroup.invalidToken);
       return;
     }
@@ -62,9 +65,13 @@ export default function JoinGroupScreen() {
     setJoining(true);
     try {
       const joined = await joinGroupByToken(token, displayName.trim() || 'Guest');
+      showToast(t.joinGroup.successJoined);
       router.replace(`/group/${joined.group.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.common.error);
+      scanLockRef.current = false;
+      const rawMsg = err instanceof Error ? err.message : t.common.error;
+      const isNotFound = rawMsg.toLowerCase().includes('not found');
+      setError(isNotFound ? `${rawMsg}\n\n${t.joinGroup.syncNeededHint}` : rawMsg);
     } finally {
       setJoining(false);
     }
@@ -103,6 +110,17 @@ export default function JoinGroupScreen() {
                 {error}
               </Text>
             </View>
+          ) : parseInviteTokenFromInput(tokenInput) && !scanning ? (
+            <View
+              style={[
+                styles.alertBox,
+                { backgroundColor: palette.positiveSoft, borderColor: palette.positive },
+              ]}>
+              <Ionicons name="checkmark-circle-outline" size={18} color={palette.positive} />
+              <Text style={{ color: palette.positive, fontSize: 12, flex: 1, fontWeight: '700' }}>
+                {joining ? t.joinGroup.joiningNow : t.joinGroup.joinButton} — {t.joinGroup.displayNameLabel}
+              </Text>
+            </View>
           ) : null}
 
           <InputField
@@ -134,7 +152,7 @@ export default function JoinGroupScreen() {
             />
             <Button
               palette={palette}
-              title={t.joinGroup.joinButton}
+              title={joining ? t.joinGroup.joiningNow : t.joinGroup.joinButton}
               icon="enter-outline"
               loading={joining}
               onPress={() => void handleJoin()}
@@ -152,8 +170,14 @@ export default function JoinGroupScreen() {
               ]}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onMountError={() => {
+                scanLockRef.current = false;
+                setScanning(false);
+                setError(t.joinGroup.cameraScanError);
+              }}
               onBarcodeScanned={(result) => {
-                if (!result.data) return;
+                if (!result.data || scanLockRef.current) return;
+                scanLockRef.current = true;
                 setScanning(false);
                 setEditedToken(result.data);
                 void handleJoin(result.data);

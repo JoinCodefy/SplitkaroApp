@@ -1,5 +1,6 @@
 import type { LocalRepository } from '@/db/repository';
 import type {
+  ActivityLogRecord,
   ExpenseBundle,
   GroupInviteRecord,
   GroupMemberRecord,
@@ -43,6 +44,10 @@ export class SyncEngine {
 
   private listeners = new Set<(state: SyncStateSnapshot) => void>();
   private dataChangeListeners = new Set<() => void>();
+  private remoteActivityListeners = new Set<
+    (event: { group: GroupRecord | null; members: GroupMemberRecord[]; logs: ActivityLogRecord[] }) => void
+  >();
+  private seenActivityIds = new Set<string>();
   private activeSyncPromise: Promise<void> | null = null;
   private realtimeUnsubscribe: (() => void) | null = null;
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -68,6 +73,19 @@ export class SyncEngine {
     this.dataChangeListeners.add(listener);
     return () => {
       this.dataChangeListeners.delete(listener);
+    };
+  }
+
+  subscribeRemoteActivity(
+    listener: (event: {
+      group: GroupRecord | null;
+      members: GroupMemberRecord[];
+      logs: ActivityLogRecord[];
+    }) => void,
+  ): () => void {
+    this.remoteActivityListeners.add(listener);
+    return () => {
+      this.remoteActivityListeners.delete(listener);
     };
   }
 
@@ -343,10 +361,37 @@ export class SyncEngine {
     if (!ready || !this.state.isOnline) return;
 
     const cursorKey = groupCursorKey(groupId);
-    const since = (await this.repo.getMetadata(cursorKey)) ?? EPOCH_ISO;
+    const existingCursor = await this.repo.getMetadata(cursorKey);
+    const hadPreviousCursor = Boolean(existingCursor);
+    const since = existingCursor ?? EPOCH_ISO;
     const delta = await this.gateway.pullGroupDelta(groupId, since);
     await this.repo.applyAuthoritativeGroupDelta(delta);
     await this.repo.setMetadata(cursorKey, delta.serverTime);
+
+    const freshLogs: ActivityLogRecord[] = [];
+    for (const log of delta.activityLogs) {
+      if (this.seenActivityIds.has(log.id)) continue;
+      this.seenActivityIds.add(log.id);
+      if (hadPreviousCursor) {
+        freshLogs.push(log);
+      }
+    }
+    if (this.seenActivityIds.size > 1000) {
+      const keep = Array.from(this.seenActivityIds).slice(-500);
+      this.seenActivityIds = new Set(keep);
+    }
+
+    if (freshLogs.length > 0) {
+      const allMembers = await this.repo.listMembers(groupId, true);
+      for (const listener of this.remoteActivityListeners) {
+        listener({
+          group: delta.group,
+          members: allMembers,
+          logs: freshLogs,
+        });
+      }
+    }
+
     this.emitDataChanged();
   }
 

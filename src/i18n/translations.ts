@@ -160,6 +160,9 @@ export const translations = {
       cameraPermissionDenied: 'Camera permission is needed to scan QR codes. You can paste the link below.',
       invalidToken: 'Please enter a valid invitation link or token.',
       successJoined: 'Joined group successfully!',
+      joiningNow: 'Joining group...',
+      cameraScanError: 'Camera QR scanner unavailable in this browser. Paste the invite link or open it with your phone camera.',
+      syncNeededHint: 'Tip: Ask the group creator to open SplitKaro with internet once so the group syncs to the cloud, then tap Join.',
     },
     invite: {
       title: 'Invite & QR Code',
@@ -173,6 +176,9 @@ export const translations = {
       localTokenMissing: 'For security, raw invite tokens are stored only on the creator device. Generate a new link to share.',
       expiresNote: 'Invite links expire in 30 days and are validated server-side.',
       whatsappMessage: 'Join my SplitKaro expense group "{groupName}"! Tap to join:',
+      cloudReadyBadge: 'Synced to cloud · Ready to scan',
+      cloudSyncingBadge: 'Uploading group to cloud...',
+      cloudPendingBadge: 'Not yet synced — sync online before friends scan',
     },
     expenseForm: {
       addTitle: 'Add Expense',
@@ -274,6 +280,11 @@ export const translations = {
       retryFailed: 'Retry Queued Sync',
       backupShortcut: 'Backup & Restore Data',
       supabaseNotConfigured: 'Supabase credentials not configured — running in full local-first mode.',
+      notificationsTitle: 'Live Member Notifications',
+      notificationsHint: 'Get instant alerts whenever a group member joins, adds an expense, or settles up.',
+      enableAlertsButton: 'Enable Browser Alerts',
+      alertsEnabledBadge: 'Browser Alerts Enabled',
+      alertsDeniedBadge: 'Blocked in Browser Settings',
     },
     backup: {
       title: 'Backup & Restore',
@@ -453,6 +464,9 @@ export const translations = {
       cameraPermissionDenied: 'QR स्कैन के लिए कैमरा अनुमति चाहिए। नीचे लिंक पेस्ट करें।',
       invalidToken: 'कृपया सही आमंत्रण लिंक या टोकन दर्ज करें।',
       successJoined: 'ग्रुप में सफलतापूर्वक शामिल हो गए!',
+      joiningNow: 'ग्रुप से जुड़ रहे हैं...',
+      cameraScanError: 'इस ब्राउज़र में कैमरा स्कैनर उपलब्ध नहीं है। लिंक पेस्ट करें या फ़ोन कैमरे से QR स्कैन करें।',
+      syncNeededHint: 'टिप: ग्रुप बनाने वाले से कहें कि इंटरनेट के साथ एक बार ऐप खोलकर सिंक करें, फिर दोबारा जुड़ें।',
     },
     invite: {
       title: 'आमंत्रण और QR कोड',
@@ -466,6 +480,9 @@ export const translations = {
       localTokenMissing: 'सुरक्षा के लिए कच्चा आमंत्रण टोकन केवल निर्माता के डिवाइस पर रहता है। नया लिंक बनाएं।',
       expiresNote: 'लिंक 30 दिनों में समाप्त होते हैं और सर्वर पर सत्यापित होते हैं।',
       whatsappMessage: 'मेरे SplitKaro ग्रुप "{groupName}" से जुड़ें! इस लिंक पर टैप करें:',
+      cloudReadyBadge: 'क्लाउड पर सिंक · स्कैन के लिए तैयार',
+      cloudSyncingBadge: 'क्लाउड पर अपलोड हो रहा है...',
+      cloudPendingBadge: 'अभी सिंक नहीं हुआ — शेयर करने से पहले सिंक करें',
     },
     expenseForm: {
       addTitle: 'खर्च जोड़ें',
@@ -567,6 +584,11 @@ export const translations = {
       retryFailed: 'सिंक पुनः प्रयास करें',
       backupShortcut: 'डेटा बैकअप व रीस्टोर',
       supabaseNotConfigured: 'Supabase कॉन्फ़िगर नहीं है — पूर्ण लोकल-फ़र्स्ट मोड में चल रहा है।',
+      notificationsTitle: 'लाइव सदस्य अलर्ट्स',
+      notificationsHint: 'जब कोई सदस्य जुड़े, खर्च जोड़े या हिसाब चुकाए, तो तुरंत सूचना पाएं।',
+      enableAlertsButton: 'ब्राउज़र अलर्ट चालू करें',
+      alertsEnabledBadge: 'ब्राउज़र अलर्ट चालू हैं',
+      alertsDeniedBadge: 'ब्राउज़र सेटिंग्स में ब्लॉक है',
     },
     backup: {
       title: 'बैकअप व रीस्टोर',

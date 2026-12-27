@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { ActivityItemRow } from '@/components/ActivityItemRow';
 import {
@@ -21,7 +21,7 @@ import { AppSpacing } from '@/theme/tokens';
 export default function ExpenseDetailsScreen() {
   const { id, expenseId } = useLocalSearchParams<{ id: string; expenseId: string }>();
   const router = useRouter();
-  const { repo, palette, t, deleteExpense } = useApp();
+  const { repo, palette, t, subscribeDataChanges, deleteExpense } = useApp();
   const { stackButtons, isTiny } = useResponsiveLayout();
 
   const [bundle, setBundle] = useState<ExpenseBundle | null>(null);
@@ -46,6 +46,12 @@ export default function ExpenseDetailsScreen() {
       void loadData();
     }, [loadData]),
   );
+
+  useEffect(() => {
+    return subscribeDataChanges(() => {
+      void loadData();
+    });
+  }, [subscribeDataChanges, loadData]);
 
   if (!bundle) {
     return (

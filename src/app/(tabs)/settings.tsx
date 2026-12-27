@@ -25,6 +25,8 @@ export default function PersonalSettingsScreen() {
     identity,
     syncState,
     supabaseConfigured,
+    browserNotifStatus,
+    enableBrowserNotifications,
     updateDisplayName,
     setLanguage,
     setThemePreference,
@@ -132,6 +134,42 @@ export default function PersonalSettingsScreen() {
             options={themes}
             onChange={(th) => void setThemePreference(th)}
           />
+        </Card>
+
+        <Card palette={palette}>
+          <Text style={[styles.sectionTitle, { color: palette.text, marginBottom: 6 }]}>
+            {t.personalSettings.notificationsTitle}
+          </Text>
+          <Text style={{ color: palette.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: AppSpacing.md }}>
+            {t.personalSettings.notificationsHint}
+          </Text>
+          {browserNotifStatus === 'granted' ? (
+            <Badge
+              label={t.personalSettings.alertsEnabledBadge}
+              color={palette.positive}
+              backgroundColor={palette.positiveSoft}
+            />
+          ) : browserNotifStatus === 'denied' ? (
+            <Badge
+              label={t.personalSettings.alertsDeniedBadge}
+              color={palette.warning}
+              backgroundColor={palette.warningSoft}
+            />
+          ) : browserNotifStatus === 'default' ? (
+            <Button
+              palette={palette}
+              title={t.personalSettings.enableAlertsButton}
+              icon="notifications-outline"
+              variant="secondary"
+              onPress={() => {
+                void enableBrowserNotifications().then((res) => {
+                  if (res === 'granted') {
+                    showToast(t.personalSettings.alertsEnabledBadge);
+                  }
+                });
+              }}
+            />
+          ) : null}
         </Card>
 
         <Card palette={palette}>
