@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+const supabaseAnonKey =
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+  '';
 const hasLiveSupabase =
   supabaseUrl.startsWith('https://') &&
   supabaseAnonKey.length > 20 &&
