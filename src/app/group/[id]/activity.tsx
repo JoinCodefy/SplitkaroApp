@@ -8,7 +8,7 @@ import { useApp } from '@/state/AppContext';
 
 export default function GroupActivityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, subscribeDataChanges } = useApp();
+  const { repo, palette, t, subscribeDataChanges, syncNow } = useApp();
 
   const [logs, setLogs] = useState<ActivityLogRecord[]>([]);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -36,7 +36,12 @@ export default function GroupActivityScreen() {
   }, [subscribeDataChanges, loadData]);
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer
+      palette={palette}
+      onRefresh={async () => {
+        await syncNow();
+        await loadData();
+      }}>
       {logs.length === 0 ? (
         <EmptyState
           palette={palette}

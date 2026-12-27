@@ -107,6 +107,18 @@ export default function RootLayout() {
         'width=device-width, initial-scale=1, viewport-fit=cover',
       );
     }
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = '/manifest.json';
+      document.head.appendChild(link);
+    }
+    if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+      const meta = document.createElement('meta');
+      meta.name = 'apple-mobile-web-app-capable';
+      meta.content = 'yes';
+      document.head.appendChild(meta);
+    }
     if (!document.getElementById('splitkaro-mobile-web')) {
       const style = document.createElement('style');
       style.id = 'splitkaro-mobile-web';

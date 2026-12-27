@@ -5,13 +5,13 @@ import { Card, EmptyState, ScreenContainer } from '@/components/ui/Primitives';
 import { useApp } from '@/state/AppContext';
 
 export default function GlobalActivityScreen() {
-  const { palette, t, recentActivity, groups } = useApp();
+  const { palette, t, recentActivity, groups, syncNow } = useApp();
 
   const memberPool = groups.flatMap((g) => g.members);
   const groupNameMap = new Map(groups.map((g) => [g.group.id, g.group.name]));
 
   return (
-    <ScreenContainer palette={palette} inTab>
+    <ScreenContainer palette={palette} inTab onRefresh={syncNow}>
       {recentActivity.length === 0 ? (
         <EmptyState
           palette={palette}

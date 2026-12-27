@@ -119,6 +119,13 @@ export interface RemoteSyncGateway {
     groupIds: string[],
     onGroupChanged: (groupId: string) => void,
   ): () => void;
+
+  registerPushSubscription?(input: {
+    deviceId: string;
+    platform: 'web' | 'android' | 'ios';
+    expoPushToken?: string | null;
+    webPushSubscription?: Record<string, unknown> | null;
+  }): Promise<void>;
 }
 
 // Snake-case <-> camelCase mappers for Supabase PostgreSQL JSON responses

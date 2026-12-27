@@ -107,7 +107,12 @@ export default function InviteAndQrScreen() {
   };
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer
+      palette={palette}
+      onRefresh={async () => {
+        await syncNow();
+        await loadData();
+      }}>
       <View style={{ gap: AppSpacing.md }}>
         <GradientHeroCard palette={palette}>
           <View style={{ alignItems: 'center' }}>

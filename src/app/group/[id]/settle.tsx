@@ -21,7 +21,7 @@ import { generateUuid } from '@/utils/crypto';
 
 export default function SettlementScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { repo, palette, t, identity, subscribeDataChanges, saveSettlement, deleteSettlement, showToast } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, syncNow, saveSettlement, deleteSettlement, showToast } = useApp();
   const { stackButtons } = useResponsiveLayout();
 
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
@@ -157,7 +157,12 @@ export default function SettlementScreen() {
   };
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer
+      palette={palette}
+      onRefresh={async () => {
+        await syncNow();
+        await loadData();
+      }}>
       <View style={{ gap: AppSpacing.md }}>
         <Card
           palette={palette}

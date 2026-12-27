@@ -1,0 +1,17 @@
+{
+  "name": "SplitKaro",
+  "short_name": "SplitKaro",
+  "description": "Instant guest-first Indian expense sharing for friends and families.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F4",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

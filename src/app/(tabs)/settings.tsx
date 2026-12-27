@@ -25,8 +25,9 @@ export default function PersonalSettingsScreen() {
     identity,
     syncState,
     supabaseConfigured,
-    browserNotifStatus,
-    enableBrowserNotifications,
+    pushStatus,
+    pushSyncedToCloud,
+    enablePushNotifications,
     updateDisplayName,
     setLanguage,
     setThemePreference,
@@ -71,7 +72,7 @@ export default function PersonalSettingsScreen() {
   ];
 
   return (
-    <ScreenContainer palette={palette} inTab>
+    <ScreenContainer palette={palette} inTab onRefresh={syncNow}>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
           <View style={styles.profileHeader}>
@@ -143,26 +144,35 @@ export default function PersonalSettingsScreen() {
           <Text style={{ color: palette.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: AppSpacing.md }}>
             {t.personalSettings.notificationsHint}
           </Text>
-          {browserNotifStatus === 'granted' ? (
-            <Badge
-              label={t.personalSettings.alertsEnabledBadge}
-              color={palette.positive}
-              backgroundColor={palette.positiveSoft}
-            />
-          ) : browserNotifStatus === 'denied' ? (
+          {pushStatus === 'granted' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Badge
+                label={t.personalSettings.alertsEnabledBadge}
+                color={palette.positive}
+                backgroundColor={palette.positiveSoft}
+              />
+              {pushSyncedToCloud ? (
+                <Badge
+                  label={t.personalSettings.alertsSyncedBadge}
+                  color={palette.primary}
+                  backgroundColor={palette.primarySoft}
+                />
+              ) : null}
+            </View>
+          ) : pushStatus === 'denied' ? (
             <Badge
               label={t.personalSettings.alertsDeniedBadge}
               color={palette.warning}
               backgroundColor={palette.warningSoft}
             />
-          ) : browserNotifStatus === 'default' ? (
+          ) : pushStatus === 'default' ? (
             <Button
               palette={palette}
               title={t.personalSettings.enableAlertsButton}
               icon="notifications-outline"
               variant="secondary"
               onPress={() => {
-                void enableBrowserNotifications().then((res) => {
+                void enablePushNotifications().then((res) => {
                   if (res === 'granted') {
                     showToast(t.personalSettings.alertsEnabledBadge);
                   }

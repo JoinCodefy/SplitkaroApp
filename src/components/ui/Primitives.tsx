@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -162,6 +163,7 @@ export function ScreenContainer({
   children,
   scroll = true,
   inTab = false,
+  onRefresh,
   footer,
   floatingAction,
   contentStyle,
@@ -170,6 +172,7 @@ export function ScreenContainer({
   children: React.ReactNode;
   scroll?: boolean;
   inTab?: boolean;
+  onRefresh?: () => Promise<void> | void;
   footer?: React.ReactNode;
   floatingAction?: React.ReactNode;
   contentStyle?: ViewStyle;
@@ -179,9 +182,108 @@ export function ScreenContainer({
   const bottomInset = inTab ? 0 : insets.bottom;
   const fabBottom = Math.max(AppSpacing.md, bottomInset + 12);
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const scrollOffsetRef = useRef(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const pullThreshold = 54;
+
+  const triggerRefresh = async () => {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    triggerHaptic('light');
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+      setPullDistance(0);
+    }
+  };
+
+  const resetPull = () => {
+    touchStartYRef.current = null;
+    if (pullDistance >= pullThreshold && !refreshing && onRefresh) {
+      void triggerRefresh();
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const webPullIndicator =
+    Platform.OS === 'web' && onRefresh && (pullDistance > 10 || refreshing) ? (
+      <View
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingVertical: 8,
+          marginBottom: 8,
+          flexDirection: 'row',
+          gap: 8,
+          borderRadius: AppRadius.full,
+          backgroundColor: palette.primarySoft,
+          alignSelf: 'center',
+          paddingHorizontal: 14,
+        }}>
+        {refreshing ? (
+          <ActivityIndicator size="small" color={palette.primary} />
+        ) : (
+          <Ionicons
+            name={pullDistance >= pullThreshold ? 'refresh-circle' : 'arrow-down-circle-outline'}
+            size={18}
+            color={palette.primary}
+          />
+        )}
+        <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '700' }}>
+          {refreshing
+            ? 'Syncing...'
+            : pullDistance >= pullThreshold
+              ? 'Release to sync'
+              : 'Pull to sync'}
+        </Text>
+      </View>
+    ) : null;
+
   const inner = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={16}
+      onScroll={(e) => {
+        scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+      }}
+      refreshControl={
+        Platform.OS !== 'web' && onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void triggerRefresh()}
+            tintColor={palette.primary}
+            colors={[palette.primary]}
+          />
+        ) : undefined
+      }
+      onTouchStart={(e) => {
+        if (Platform.OS !== 'web' || !onRefresh || refreshing) return;
+        if (scrollOffsetRef.current <= 2) {
+          touchStartYRef.current = e.nativeEvent?.pageY ?? null;
+        }
+      }}
+      onTouchMove={(e) => {
+        if (Platform.OS !== 'web' || !onRefresh || refreshing || touchStartYRef.current === null) {
+          return;
+        }
+        if (scrollOffsetRef.current > 2) {
+          touchStartYRef.current = null;
+          setPullDistance(0);
+          return;
+        }
+        const dy = (e.nativeEvent?.pageY ?? touchStartYRef.current) - touchStartYRef.current;
+        if (dy > 8) {
+          setPullDistance(Math.min(76, Math.round((dy - 8) * 0.55)));
+        } else {
+          setPullDistance(0);
+        }
+      }}
+      onTouchEnd={resetPull}
+      onTouchCancel={resetPull}
       contentContainerStyle={[
         styles.scrollContent,
         {
@@ -193,7 +295,10 @@ export function ScreenContainer({
         contentStyle,
       ]}
       showsVerticalScrollIndicator={false}>
-      <View style={styles.maxWidthWrap}>{children}</View>
+      <View style={styles.maxWidthWrap}>
+        {webPullIndicator}
+        {children}
+      </View>
     </ScrollView>
   ) : (
     <View style={[styles.flexOne, styles.maxWidthWrap, contentStyle]}>{children}</View>

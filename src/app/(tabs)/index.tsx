@@ -31,6 +31,7 @@ export default function HomeDashboardScreen() {
     groups,
     preferences,
     syncState,
+    syncNow,
     clearConflicts,
     setLanguage,
     showToast,
@@ -127,6 +128,7 @@ export default function HomeDashboardScreen() {
       <ScreenContainer
         palette={palette}
         inTab
+        onRefresh={syncNow}
         floatingAction={
           groups.length > 0 ? (
             <FloatingActionPill

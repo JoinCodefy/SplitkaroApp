@@ -39,7 +39,7 @@ export default function GroupDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const navigation = useNavigation();
-  const { repo, palette, t, identity, subscribeDataChanges } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, syncNow } = useApp();
   const { isTiny } = useResponsiveLayout();
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -151,6 +151,10 @@ export default function GroupDetailsScreen() {
   return (
     <ScreenContainer
       palette={palette}
+      onRefresh={async () => {
+        await syncNow();
+        await loadSnapshot();
+      }}
       floatingAction={
         <FloatingActionPill
           palette={palette}

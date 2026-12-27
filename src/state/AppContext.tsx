@@ -1,4 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
+import * as Notifications from 'expo-notifications';
+import { useRouter } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, useColorScheme } from 'react-native';
 import { getLocalRepository, type LocalRepository } from '@/db';
@@ -30,10 +32,11 @@ import { DarkPalette, LightPalette, type AppPalette } from '@/theme/tokens';
 import { generateInviteTokenPair, generateUuid } from '@/utils/crypto';
 import { triggerHaptic } from '@/utils/haptics';
 import {
-  type BrowserNotificationPermissionState,
-  getBrowserNotificationPermission,
-  requestBrowserNotificationPermission,
-  showBrowserNotification,
+  ensureWebServiceWorker,
+  getPushPermissionStatus,
+  type NotificationPermissionState,
+  registerDeviceForPushNotifications,
+  showForegroundNotification,
 } from '@/utils/notifications';
 
 const PREFS_KEY = 'app_preferences_v1';
@@ -65,8 +68,9 @@ interface AppContextValue {
   syncState: SyncStateSnapshot;
   subscribeDataChanges: (listener: () => void) => () => void;
   supabaseConfigured: boolean;
-  browserNotifStatus: BrowserNotificationPermissionState;
-  enableBrowserNotifications: () => Promise<BrowserNotificationPermissionState>;
+  pushStatus: NotificationPermissionState;
+  pushSyncedToCloud: boolean;
+  enablePushNotifications: () => Promise<NotificationPermissionState>;
   toast: ToastMessage | null;
   showToast: (message: string, tone?: 'success' | 'error') => void;
 
@@ -132,6 +136,7 @@ const DEFAULT_PREFS: AppPreferences = {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const systemScheme = useColorScheme();
   const [repo] = useState<LocalRepository>(() => getLocalRepository());
   const [gateway] = useState<SupabaseRemoteGateway>(() => new SupabaseRemoteGateway());
@@ -141,12 +146,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [identity, setIdentity] = useState<GuestIdentity | null>(null);
   const identityUserIdRef = useRef<string | null>(null);
   const [preferences, setPreferences] = useState<AppPreferences>(DEFAULT_PREFS);
+  const deviceIdRef = useRef<string>('');
   const [groups, setGroups] = useState<GroupOverviewItem[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityLogRecord[]>([]);
   const [syncState, setSyncState] = useState<SyncStateSnapshot>(() => syncEngine.getState());
-  const [browserNotifStatus, setBrowserNotifStatus] = useState<BrowserNotificationPermissionState>(() =>
-    getBrowserNotificationPermission(),
-  );
+  const [pushStatus, setPushStatus] = useState<NotificationPermissionState>('default');
+  const [pushSyncedToCloud, setPushSyncedToCloud] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const languageRef = useRef<LanguageCode>(DEFAULT_PREFS.language);
@@ -173,11 +178,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     languageRef.current = preferences.language;
   }, [preferences.language]);
 
-  const enableBrowserNotifications = useCallback(async () => {
-    const next = await requestBrowserNotificationPermission();
-    setBrowserNotifStatus(next);
-    return next;
-  }, []);
+  useEffect(() => {
+    deviceIdRef.current = preferences.deviceId;
+  }, [preferences.deviceId]);
+
+  const syncPushSubscriptionToCloud = useCallback(async () => {
+    const devId = deviceIdRef.current || preferences.deviceId;
+    if (!devId) return null;
+    const regResult = await registerDeviceForPushNotifications();
+    setPushStatus(regResult.status);
+    if (
+      regResult.status === 'granted' &&
+      (regResult.expoPushToken || regResult.webPushSubscription)
+    ) {
+      const readyRemote = await gateway.isReady();
+      if (readyRemote) {
+        await gateway.registerPushSubscription({
+          deviceId: devId,
+          platform: regResult.platform,
+          expoPushToken: regResult.expoPushToken,
+          webPushSubscription: regResult.webPushSubscription,
+        });
+        setPushSyncedToCloud(true);
+      }
+    }
+    return regResult;
+  }, [gateway, preferences.deviceId]);
+
+  const enablePushNotifications = useCallback(async () => {
+    const result = await syncPushSubscriptionToCloud();
+    return result?.status ?? 'default';
+  }, [syncPushSubscriptionToCloud]);
 
   const subscribeDataChanges = useCallback(
     (listener: () => void) => syncEngine.subscribeDataChanges(listener),
@@ -305,7 +336,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       showToast(msg);
-      showBrowserNotification(gName, msg, latest.id);
+      const targetUrl =
+        latest.action === 'group_deleted' ? '/' : `/group/${latest.groupId}`;
+      void showForegroundNotification(gName, msg, latest.id, targetUrl);
     });
 
     async function bootstrap() {
@@ -332,11 +365,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         identityUserIdRef.current = guest.identity.userId;
         languageRef.current = prefs.language;
+        deviceIdRef.current = prefs.deviceId;
         setPreferences(prefs);
         setIdentity(guest.identity);
         await loadLocalSnapshot(guest.identity.userId);
         await syncEngine.refreshOutboxSummary();
         setReady(true);
+
+        if (Platform.OS === 'web') {
+          void ensureWebServiceWorker();
+        }
+        const currentPushPerm = await getPushPermissionStatus();
+        if (active) setPushStatus(currentPushPerm);
+        if (currentPushPerm === 'granted') {
+          void registerDeviceForPushNotifications().then(async (reg) => {
+            if (!active) return;
+            if (reg.expoPushToken || reg.webPushSubscription) {
+              const readyRemote = await gateway.isReady();
+              if (readyRemote) {
+                await gateway
+                  .registerPushSubscription({
+                    deviceId: prefs.deviceId,
+                    platform: reg.platform,
+                    expoPushToken: reg.expoPushToken,
+                    webPushSubscription: reg.webPushSubscription,
+                  })
+                  .then(() => {
+                    if (active) setPushSyncedToCloud(true);
+                  })
+                  .catch(() => {});
+              }
+            }
+          });
+        }
 
         const net = await NetInfo.fetch();
         const online = Boolean(net.isConnected && net.isInternetReachable !== false);
@@ -387,6 +448,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.addEventListener('online', handleWebOnline);
     }
 
+    const notifResponseSub =
+      Platform.OS !== 'web'
+        ? Notifications.addNotificationResponseReceivedListener((response) => {
+            const url = response.notification.request.content.data?.url;
+            if (typeof url === 'string' && url.startsWith('/')) {
+              router.push(url as never);
+            }
+          })
+        : null;
+
     const interval = setInterval(() => {
       if (AppState.currentState === 'active') {
         void syncEngine.syncAll(false);
@@ -400,6 +471,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubActivity();
       unsubNetInfo();
       appStateSub.remove();
+      notifResponseSub?.remove();
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleWebVisibility);
         window.removeEventListener('focus', handleWebVisibility);
@@ -408,7 +480,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearInterval(interval);
       syncEngine.dispose();
     };
-  }, [loadLocalSnapshot, repo, showToast, syncEngine]);
+  }, [gateway, loadLocalSnapshot, repo, router, showToast, syncEngine]);
 
   const persistPrefs = useCallback(
     async (next: AppPreferences) => {
@@ -831,8 +903,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       syncState,
       subscribeDataChanges,
       supabaseConfigured: isSupabaseConfigured(),
-      browserNotifStatus,
-      enableBrowserNotifications,
+      pushStatus,
+      pushSyncedToCloud,
+      enablePushNotifications,
       toast,
       showToast,
       refreshAll,
@@ -868,8 +941,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recentActivity,
       syncState,
       subscribeDataChanges,
-      browserNotifStatus,
-      enableBrowserNotifications,
+      pushStatus,
+      pushSyncedToCloud,
+      enablePushNotifications,
       toast,
       showToast,
       refreshAll,

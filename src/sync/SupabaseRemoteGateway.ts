@@ -501,4 +501,30 @@ export class SupabaseRemoteGateway implements RemoteSyncGateway {
       void supabase.removeChannel(channel);
     };
   }
+
+  async registerPushSubscription(input: {
+    deviceId: string;
+    platform: 'web' | 'android' | 'ios';
+    expoPushToken?: string | null;
+    webPushSubscription?: Record<string, unknown> | null;
+  }): Promise<void> {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const { error } = await supabase.rpc('upsert_push_subscription_rpc', {
+      p_device_id: input.deviceId,
+      p_platform: input.platform,
+      p_expo_push_token: input.expoPushToken ?? null,
+      p_web_push_subscription: input.webPushSubscription ?? null,
+      p_enabled: true,
+    });
+
+    if (
+      error &&
+      error.code !== 'PGRST202' &&
+      !error.message.toLowerCase().includes('could not find the function')
+    ) {
+      throw new Error(error.message);
+    }
+  }
 }

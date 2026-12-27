@@ -10,7 +10,7 @@ import { AppRadius, AppSpacing } from '@/theme/tokens';
 export default function MembersScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const navigation = useNavigation();
-  const { repo, palette, t, identity, subscribeDataChanges, addMember, updateMember, removeMember, showToast } = useApp();
+  const { repo, palette, t, identity, subscribeDataChanges, syncNow, addMember, updateMember, removeMember, showToast } = useApp();
 
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [members, setMembers] = useState<GroupMemberRecord[]>([]);
@@ -123,7 +123,12 @@ export default function MembersScreen() {
   };
 
   return (
-    <ScreenContainer palette={palette}>
+    <ScreenContainer
+      palette={palette}
+      onRefresh={async () => {
+        await syncNow();
+        await loadData();
+      }}>
       <View style={{ gap: AppSpacing.md }}>
         <Card palette={palette}>
           <InputField
